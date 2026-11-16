@@ -227,3 +227,23 @@ games.post('/:id/settlements', async (c) => {
   }
   return c.json(settlement, 201);
 });
+
+// 撤销：删除 seq ≥ from 的结算记录，并把 liveState 回退到目标手结算前的快照
+games.delete('/:id/settlements', async (c) => {
+  const user = c.get('user');
+  const id = c.req.param('id');
+  const from = Number(c.req.query('from'));
+  const game = await prisma.game.findUnique({ where: { id } });
+  if (!game || game.creatorUserId !== user.id) return c.json({ error: '无权限' }, 403);
+  if (!Number.isInteger(from) || from < 1) return c.json({ error: 'from 需为有效手序号' }, 400);
+
+  const target = await prisma.settlement.findFirst({ where: { gameId: id, seq: from } });
+  if (!target) return c.json({ error: '目标手不存在' }, 404);
+  const beforeState = (target.detail as any)?.beforeState ?? null;
+
+  await prisma.settlement.deleteMany({ where: { gameId: id, seq: { gte: from } } });
+  if (beforeState) {
+    await prisma.game.update({ where: { id }, data: { liveState: beforeState } });
+  }
+  return c.json({ ok: true });
+});

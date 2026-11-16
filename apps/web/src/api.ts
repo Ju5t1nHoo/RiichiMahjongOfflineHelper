@@ -42,6 +42,8 @@ export const games = {
     request<any>('/api/games', { method: 'POST', body: JSON.stringify(data) }),
   addSettlement: (id: string, data: unknown) =>
     request<any>(`/api/games/${id}/settlements`, { method: 'POST', body: JSON.stringify(data) }),
+  undo: (id: string, from: number) =>
+    request(`/api/games/${id}/settlements?from=${from}`, { method: 'DELETE' }),
   finish: (id: string, data: { status: string; participants: { id: string; finalRawScore: number; finalScore: number; rank: number }[] }) =>
     request<any>(`/api/games/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   quick: (data: { mode: number; ruleSnapshot: unknown; participants: { seat: number; playerId: string; finalRawScore: number }[] }) =>

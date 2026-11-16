@@ -88,6 +88,23 @@ function Die({ value, rolling }: { value: number; rolling: boolean }) {
   );
 }
 interface SeatState { name: string; points: number; }
+interface StateSnapshot {
+  dealer: number;
+  initialDealer: number;
+  honba: number;
+  wind: number;
+  hand: number;
+  points: number[];
+  pot: number;
+  riichi: number[];
+  seq: number;
+}
+interface HandLogEntry {
+  seq: number;
+  label: string;
+  deltas: number[];
+  before: StateSnapshot;
+}
 interface SheetState {
   type: SheetType;
   angle: number;
@@ -124,8 +141,10 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
   const [allPlayers, setAllPlayers] = useState<any[]>([]);
   const [rule, setRule] = useState<Record<string, any>>(() => ({ ...RULE_FIELDS[4] }));
   const [started, setStarted] = useState(false);
-  const [handLog, setHandLog] = useState<{ seq: number; label: string; deltas: number[] }[]>([]);
+  const [handLog, setHandLog] = useState<HandLogEntry[]>([]);
   const [endInfo, setEndInfo] = useState<{ raw: number[]; results: { score: number; rank: number }[] } | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [undoTarget, setUndoTarget] = useState<number | null>(null);
   const [dice, setDice] = useState({ a: 1, b: 1 });
   const [rolling, setRolling] = useState(false);
 
@@ -145,20 +164,36 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
     setHand(ls.hand ?? 1);
     setPot(ls.pot ?? 0);
     setSeq(ls.seq ?? 1);
-    setRiichi(new Set());
+    setRiichi(new Set(ls.riichi ?? []));
     setGame(resume);
     setStarted(true);
     setHandLog([]);
     setEndInfo(null);
     setGameOver(false);
+    setHistoryOpen(false);
+    setUndoTarget(null);
     setSaveMsg('已恢复进行中的牌局');
     onResumeDone?.();
+    games.get(resume.id).then((full) => {
+      const settlements: any[] = full.settlements ?? [];
+      const history = settlements
+        .map((s: any): HandLogEntry | null => {
+          const before = s.detail?.beforeState;
+          if (!before) return null;
+          return { seq: s.seq, label: s.detail?.label ?? '', deltas: s.detail?.deltas ?? [], before };
+        })
+        .filter((h): h is HandLogEntry => h != null);
+      setHandLog(history);
+    }).catch(() => {});
   }, [resume]);
 
   useEffect(() => { onGameStateChange(started); }, [started]);
 
   const n = mode;
   const seatsActive = seats.slice(0, n);
+  const undoIdx = undoTarget != null ? handLog.findIndex((h) => h.seq === undoTarget) : -1;
+  const undoHand = undoIdx >= 0 ? handLog[undoIdx] : null;
+  const undoCount = undoIdx >= 0 ? handLog.length - undoIdx : 0;
 
   const applyDeltas = (deltas: number[]) =>
     setSeats((s) => s.map((x, i) => ({ ...x, points: x.points + (deltas[i] ?? 0) })));
@@ -222,7 +257,7 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
       const p = sel ? allPlayers.find((x) => x.id === sel) : null;
       return p ? { seat: i, playerId: p.id } : { seat: i, tempName: name || `玩家${i + 1}` };
     });
-    const freshLive = { dealer: dealerIdx, initialDealer: dealerIdx, honba: 0, wind: 0, hand: 1, points: startPoints, pot: 0, seq: 1 };
+    const freshLive: StateSnapshot = { dealer: dealerIdx, initialDealer: dealerIdx, honba: 0, wind: 0, hand: 1, points: startPoints, pot: 0, riichi: [], seq: 1 };
     // 本地开局（游客与登录通用）
     setSeats(names.map((name, i) => ({ name, points: startPoints[i] })));
     setDealer(dealerIdx); setInitialDealer(dealerIdx); setHonba(0); setWind(0); setHand(1);
@@ -274,6 +309,11 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
 
   const confirm = async () => {
     if (!sheet) return;
+    const before: StateSnapshot = {
+      dealer, initialDealer, honba, wind, hand,
+      points: seats.map((s) => s.points),
+      pot, riichi: [...riichi], seq,
+    };
     const kiriage = !!rule.kiriage;
     const ctx: RoundContext = { mode, dealer, honba, riichiSticks: pot, honbaStick: honbaStick(mode) };
     let deltas: number[] = new Array(n).fill(0);
@@ -314,7 +354,7 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
     if (sheet.type === '自摸') label = `自摸 ${sheet.han}番${sheet.fu}符`;
     else if (sheet.type === '流局') label = `流局·${sheet.sub}`;
     else if (sheet.type === '罚符') label = `罚符 ${sheet.amount}`;
-    setHandLog((log) => [...log, { seq, label, deltas }]);
+    setHandLog((log) => [...log, { seq, label, deltas, before }]);
 
     if (shouldEnd(next, toRuleSnapshot(rule), newPoints, outcome)) {
       const leftoverPot = nextPot;
@@ -330,6 +370,7 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
       const body: any = {
         type: sheet.type === '荣和' ? 'RON' : sheet.type === '自摸' ? 'TSUMO' : sheet.type === '流局' ? 'DRAW' : 'CHOMBO',
         dealer, honba, riichiSticks: pot, riichi: [...riichi], seq, kiriage,
+        label, beforeState: before,
       };
       if (sheet.type === '荣和') Object.assign(body, { winners: sheet.ronWinners, discarder: sheet.discarder });
       else if (sheet.type === '自摸') Object.assign(body, { winner: sheet.winner, han: sheet.han, fu: sheet.fu });
@@ -338,11 +379,29 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
         if (sheet.sub === '不听罚符') body.tenpai = sheet.tenpai;
         if (sheet.sub === '流局满贯') body.winner = sheet.winner;
       } else Object.assign(body, { chombo: sheet.chombo, amount: sheet.amount, split: sheet.split });
-      body.liveState = { dealer: next.dealer, honba: next.honba, wind: next.wind, hand: next.hand, points: newPoints, pot: nextPot, seq: seq + 1 };
+      body.liveState = { dealer: next.dealer, initialDealer, honba: next.honba, wind: next.wind, hand: next.hand, points: newPoints, pot: nextPot, riichi: [], seq: seq + 1 };
       try { await games.addSettlement(game.id, body); setSeq((s) => s + 1); } catch (e) { setSaveMsg((e as Error).message); }
     }
 
     setSheet(null);
+  };
+
+  const doUndo = async () => {
+    if (undoTarget == null) return;
+    const idx = handLog.findIndex((h) => h.seq === undoTarget);
+    if (idx < 0) { setUndoTarget(null); setHistoryOpen(false); return; }
+    const snap = handLog[idx].before;
+    setSeats(snap.points.map((p, i) => ({ name: seats[i]?.name ?? `玩家${i + 1}`, points: p })));
+    setDealer(snap.dealer); setInitialDealer(snap.initialDealer);
+    setHonba(snap.honba); setWind(snap.wind); setHand(snap.hand);
+    setPot(snap.pot); setRiichi(new Set(snap.riichi)); setSeq(snap.seq);
+    setHandLog(handLog.slice(0, idx));
+    setGameOver(false); setEndInfo(null);
+    setUndoTarget(null); setHistoryOpen(false);
+    if (game) {
+      try { await games.undo(game.id, undoTarget); setSaveMsg('已撤销'); }
+      catch (e) { setSaveMsg((e as Error).message); }
+    }
   };
 
   const openSheet = (type: SheetType, seat?: number) =>
@@ -404,8 +463,8 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
           <div className="center-block">
             <div className="c-top">
               <button className="pub-btn back" onClick={onShowNav}>返回</button>
+              <button className="pub-btn record" onClick={() => setHistoryOpen(true)} disabled={handLog.length === 0}>记录</button>
               <button className="pub-btn end" onClick={requestEnd}>终局</button>
-              <button className="pub-btn chombo" onClick={() => openSheet('罚符')}>罚符</button>
             </div>
             <div className="c-mode">{MODE_LABEL[mode]} · {rule.length}</div>
             <div className="round">{WIND[mode][wind % WIND[mode].length]}{hand}局</div>
@@ -415,7 +474,10 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
               <Die value={dice.a} rolling={rolling} />
               <Die value={dice.b} rolling={rolling} />
             </div>
-            <button className="draw-btn" onClick={() => openSheet('流局')}>流局</button>
+            <div className="c-bottom">
+              <button className="draw-btn" onClick={() => openSheet('罚符')}>罚符</button>
+              <button className="draw-btn" onClick={() => openSheet('流局')}>流局</button>
+            </div>
           </div>
         </div>
       )}
@@ -423,6 +485,45 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
       {sheet && <Sheet sheet={sheet} setSheet={setSheet} n={n} dealer={dealer} honba={honba} pot={pot} mode={mode} names={seatsActive.map((s) => s.name)} riichi={riichi} kiriage={!!rule.kiriage} onConfirm={confirm} />}
       {setup && <Setup setup={setup} setSetup={setSetup} allPlayers={allPlayers} user={user} mode={mode} setMode={reset} onConfirm={startGameFromSetup} rule={rule} setRule={setRule} />}
       {gameOver && endInfo && <EndPanel endInfo={endInfo} names={seatsActive.map((s) => s.name)} handLog={handLog} user={user} saveMsg={saveMsg} rule={rule} onSave={finishGame} onClose={resetToStart} />}
+      {historyOpen && (
+        <div className="sheet-mask" onClick={() => setHistoryOpen(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sh-head">
+              <span className="sh-title">结算记录</span>
+              <button className="sh-close" onClick={() => setHistoryOpen(false)}>✕</button>
+            </div>
+            {handLog.length === 0 ? (
+              <div className="placeholder">暂无结算记录</div>
+            ) : (
+              <div className="list">
+                {handLog.map((h, i) => (
+                  <div key={h.seq} className="row hist-row" onClick={() => setUndoTarget(h.seq)}>
+                    <span className="rank-num">{h.seq}</span>
+                    <div className="row-body">
+                      <div className="row-name">{h.label}{i === handLog.length - 1 && <span className="tag-cur">当前</span>}</div>
+                      <div className="row-sub">{h.deltas.map((d, s) => d !== 0 ? `${seatsActive[s]?.name ?? ''}${d > 0 ? '+' : ''}${d}` : null).filter(Boolean).join(' · ')}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {undoTarget != null && undoHand && (
+        <div className="sheet-mask" onClick={() => setUndoTarget(null)}>
+          <div className="sheet end-confirm" onClick={(e) => e.stopPropagation()}>
+            <div className="sh-head"><span className="sh-title">撤销确认</span></div>
+            <div className="end-confirm-text">
+              撤销第 {undoTarget} 手「{undoHand.label}」？{undoCount > 1 ? `将一并撤销其后 ${undoCount - 1} 手（共 ${undoCount} 手）` : ''}，回到{undoTarget > 1 ? `第 ${undoTarget - 1} 手结束后的状态` : '开局初始状态'}。
+            </div>
+            <div className="sh-foot">
+              <button className="btn-cancel" onClick={() => setUndoTarget(null)}>取消</button>
+              <button className="btn-ok" onClick={doUndo}>确认撤销</button>
+            </div>
+          </div>
+        </div>
+      )}
       {endConfirm && (
         <div className="sheet-mask" onClick={() => setEndConfirm(false)}>
           <div className="sheet end-confirm" onClick={(e) => e.stopPropagation()}>
