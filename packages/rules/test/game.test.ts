@@ -34,8 +34,16 @@ describe('局面推进 advance', () => {
     expect(advance(state4({ honba: 2, hand: 3, wind: 1 }), { kind: 'chombo' })).toMatchObject({ dealer: 0, honba: 2, hand: 3, wind: 1 });
   });
 
-  it('三人局轮庄取模 3', () => {
-    expect(advance({ mode: 3, dealer: 2, honba: 0, wind: 0, hand: 1 }, { kind: 'win', winnerIsDealer: false })).toMatchObject({ dealer: 0 });
+  it('三人局轮庄取模 3（东1 → 东2，场风不变）', () => {
+    expect(advance({ mode: 3, dealer: 2, honba: 0, wind: 0, hand: 1 }, { kind: 'win', winnerIsDealer: false })).toMatchObject({ dealer: 0, hand: 2, wind: 0 });
+  });
+
+  it('三人局每场 3 局：东3 再轮庄 → 场风 +1、局数回 1', () => {
+    expect(advance({ mode: 3, dealer: 2, honba: 0, wind: 0, hand: 3 }, { kind: 'win', winnerIsDealer: false })).toMatchObject({ dealer: 0, wind: 1, hand: 1 });
+  });
+
+  it('二人局每场 2 局：东2 再轮庄 → 场风 +1、局数回 1', () => {
+    expect(advance({ mode: 2, dealer: 1, honba: 0, wind: 0, hand: 2 }, { kind: 'win', winnerIsDealer: false })).toMatchObject({ dealer: 0, wind: 1, hand: 1 });
   });
 });
 

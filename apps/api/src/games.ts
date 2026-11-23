@@ -142,11 +142,11 @@ games.get('/:id', async (c) => {
   return c.json(game);
 });
 
-// 终局 / 恢复：改状态 + 写入终局素点/得点/顺位
+// 终局 / 恢复 / 起家：改状态 + 写入终局素点/得点/顺位，或更新 liveState
 games.patch('/:id', async (c) => {
   const user = c.get('user');
   const id = c.req.param('id');
-  const { status, participants } = await c.req.json();
+  const { status, participants, liveState } = await c.req.json();
   const game = await prisma.game.findUnique({ where: { id } });
   if (!game || game.creatorUserId !== user.id) return c.json({ error: '无权限' }, 403);
 
@@ -167,6 +167,7 @@ games.patch('/:id', async (c) => {
     data: {
       ...(status ? { status } : {}),
       ...(status === 'FINISHED' ? { endedAt: new Date() } : {}),
+      ...(liveState ? { liveState } : {}),
     },
   });
   return c.json(updated);

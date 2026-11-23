@@ -6,7 +6,7 @@ export interface RoundState {
   dealer: number; // 庄家 seat（0-based）
   honba: number; // 本场数
   wind: number; // 场风 index（0=东，1=南…）
-  hand: number; // 局数 1~4
+  hand: number; // 局数（每场 1~mode：四人 1~4、三人 1~3、二人 1~2）
 }
 
 /** 结算结果对局面的影响分类 */
@@ -15,22 +15,22 @@ export type Outcome =
   | { kind: 'draw'; dealerTenpai: boolean }
   | { kind: 'chombo' };
 
-/** 轮庄：庄家 +1、本场清零、局数 +1（局数 > 4 则场风 +1） */
+/** 轮庄：庄家 +1、本场清零、局数 +1（局数走满一圈即玩家人数，则场风 +1） */
 function rotate(state: RoundState): RoundState {
-  const handNext = state.hand >= 4 ? 1 : state.hand + 1;
+  const handNext = state.hand >= state.mode ? 1 : state.hand + 1;
   return {
     ...state,
     dealer: (state.dealer + 1) % state.mode,
     honba: 0,
     hand: handNext,
-    wind: state.hand >= 4 ? state.wind + 1 : state.wind,
+    wind: state.hand >= state.mode ? state.wind + 1 : state.wind,
   };
 }
 
 /**
  * 局面自动推进（requirements §4.7 + §4.6 罚符）：
  * - 庄家荣和/自摸 → 本场 +1、庄家不变。
- * - 闲家荣和/自摸 → 换庄、本场清零、局数 +1（>4 则场风 +1）。
+ * - 闲家荣和/自摸 → 换庄、本场清零、局数 +1（局数走满一圈即玩家人数，则场风 +1）。
  * - 流局 → 本场 +1，庄家按亲家是否听牌判定连庄（不听则换庄，但本场仍 +1）。
  * - 罚符 → 本局重打：本场、庄家、局数、场风均不变。
  */

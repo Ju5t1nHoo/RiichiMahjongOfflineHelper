@@ -46,6 +46,8 @@ export const games = {
     request(`/api/games/${id}/settlements?from=${from}`, { method: 'DELETE' }),
   finish: (id: string, data: { status: string; participants: { id: string; finalRawScore: number; finalScore: number; rank: number }[] }) =>
     request<any>(`/api/games/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  updateLiveState: (id: string, liveState: unknown) =>
+    request<any>(`/api/games/${id}`, { method: 'PATCH', body: JSON.stringify({ liveState }) }),
   quick: (data: { mode: number; ruleSnapshot: unknown; participants: { seat: number; playerId: string; finalRawScore: number }[] }) =>
     request<any>('/api/games/quick', { method: 'POST', body: JSON.stringify(data) }),
 };

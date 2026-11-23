@@ -90,7 +90,7 @@ export default function QuickScore({ user }: { user: AuthUser }) {
         ))}
       </div>
 
-      <div className="sec-label">各家雀士与终局素点</div>
+      <div className="sec-label">各家雀士与终局素点（百点）</div>
       <div className="list">
         {Array.from({ length: mode }).map((_, i) => (
           <div key={i} className="row">
@@ -104,34 +104,34 @@ export default function QuickScore({ user }: { user: AuthUser }) {
             </button>
             <input
               type="number"
-              step={100}
-              style={{ width: 96, textAlign: 'right' }}
-              value={scores[i]}
-              onChange={(e) => setScores(scores.map((s, k) => (k === i ? Number(e.target.value) : s)))}
+              step={1}
+              style={{ width: 64, textAlign: 'right' }}
+              value={scores[i] / 100}
+              onChange={(e) => setScores(scores.map((s, k) => (k === i ? Number(e.target.value) * 100 : s)))}
             />
           </div>
         ))}
       </div>
       {allPlayers.length === 0 && <div className="save-msg">暂无雀士，请先到「个人中心 → 雀士管理」创建。</div>}
 
-      <div className="sec-label">基础分（校验总分用）</div>
+      <div className="sec-label">基础分（校验总分用，百点）</div>
       <div className="chips">
         {START_PRESETS.map((v) => (
-          <button key={v} className={`chip ${startPoints === v ? 'on' : ''}`} onClick={() => setStartPoints(v)}>{v}</button>
+          <button key={v} className={`chip ${startPoints === v ? 'on' : ''}`} onClick={() => setStartPoints(v)}>{v / 100}</button>
         ))}
       </div>
       <div className="form">
-        <div className="form-row"><span className="fl">基础分</span><input type="number" step={100} value={startPoints} onChange={(e) => setStartPoints(Number(e.target.value))} /></div>
+        <div className="form-row"><span className="fl">基础分</span><input type="number" step={1} value={startPoints / 100} onChange={(e) => setStartPoints(Number(e.target.value) * 100)} /></div>
       </div>
 
-      <div className="sec-label">返点（算得点用）</div>
+      <div className="sec-label">返点（算得点用，百点）</div>
       <div className="chips">
         {OKA_PRESETS.map((v) => (
-          <button key={v} className={`chip ${oka === v ? 'on' : ''}`} onClick={() => setOka(v)}>{v}</button>
+          <button key={v} className={`chip ${oka === v ? 'on' : ''}`} onClick={() => setOka(v)}>{v / 100}</button>
         ))}
       </div>
       <div className="form">
-        <div className="form-row"><span className="fl">返点</span><input type="number" step={100} value={oka} onChange={(e) => setOka(Number(e.target.value))} /></div>
+        <div className="form-row"><span className="fl">返点</span><input type="number" step={1} value={oka / 100} onChange={(e) => setOka(Number(e.target.value) * 100)} /></div>
       </div>
 
       <div className="sec-label">马点（算得点用）</div>
@@ -160,8 +160,8 @@ export default function QuickScore({ user }: { user: AuthUser }) {
       <div className="preview">
         <div>总分 {total} · 应为 {expect}</div>
         <div className={total === expect ? '' : 'error'}>{total === expect ? '✓ 总分正确' : `✗ ${diff > 0 ? `多 ${diff}` : `少 ${-diff}`}`}</div>
-        {!scoresOk && <div className="error">素点需为 100 的整数倍</div>}
-        {!ptsOk && <div className="error">基础分/返点需为 100 的整数倍</div>}
+        {!scoresOk && <div className="error">素点需为整数（百点单位）</div>}
+        {!ptsOk && <div className="error">基础分/返点需为整数（百点单位）</div>}
         {!umaOk && <div className="error">马点需为 {mode} 个整数</div>}
         {dupId && <div className="error">同一雀士不能占多个座位</div>}
       </div>

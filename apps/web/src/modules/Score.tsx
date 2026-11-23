@@ -147,6 +147,7 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
   const [undoTarget, setUndoTarget] = useState<number | null>(null);
   const [dice, setDice] = useState({ a: 1, b: 1 });
   const [rolling, setRolling] = useState(false);
+  const [dealerRolling, setDealerRolling] = useState(false);
 
   useEffect(() => {
     if (!resume) return;
@@ -226,6 +227,31 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
     }, 90);
   };
 
+  // 起家：轮盘动画随机选首庄（仅开局、第一次结算前可用）
+  const pickInitialDealer = () => {
+    if (dealerRolling || handLog.length > 0) return;
+    const target = Math.floor(Math.random() * mode);
+    setDealerRolling(true);
+    const start = dealer;
+    const steps = (target - start + mode) % mode + mode * 2;
+    let i = 0;
+    const tick = () => {
+      i++;
+      setDealer((start + i) % mode);
+      if (i >= steps) {
+        setInitialDealer(target);
+        setDealerRolling(false);
+        if (game) {
+          games.updateLiveState(game.id, { dealer: target, initialDealer: target, honba, wind, hand, points: seats.map((s) => s.points), pot, riichi: [], seq })
+            .catch(() => {});
+        }
+      } else {
+        window.setTimeout(tick, 60 + Math.pow(i, 1.7) * 10);
+      }
+    };
+    window.setTimeout(tick, 60);
+  };
+
   const reset = (m: Mode) => {
     setMode(m);
     setSeats(NAMES.slice(0, m).map((name) => ({ name, points: m === 2 ? 50000 : 25000 })));
@@ -248,7 +274,7 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
     setSetup({ names: Array(mode).fill(''), selections: Array(mode).fill(null), startPoints: Array(mode).fill(Number(rule.startPoints) || 25000) });
   };
 
-  const startGameFromSetup = async (dealerIdx: number) => {
+  const startGameFromSetup = async () => {
     if (!setup) return;
     const startPoints = setup.startPoints;
     const names = setup.names.map((name, i) => name || `玩家${i + 1}`);
@@ -257,10 +283,11 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
       const p = sel ? allPlayers.find((x) => x.id === sel) : null;
       return p ? { seat: i, playerId: p.id } : { seat: i, tempName: name || `玩家${i + 1}` };
     });
-    const freshLive: StateSnapshot = { dealer: dealerIdx, initialDealer: dealerIdx, honba: 0, wind: 0, hand: 1, points: startPoints, pot: 0, riichi: [], seq: 1 };
+    // 庄家默认 0，后续由计分风盘「起家」随机重选
+    const freshLive: StateSnapshot = { dealer: 0, initialDealer: 0, honba: 0, wind: 0, hand: 1, points: startPoints, pot: 0, riichi: [], seq: 1 };
     // 本地开局（游客与登录通用）
     setSeats(names.map((name, i) => ({ name, points: startPoints[i] })));
-    setDealer(dealerIdx); setInitialDealer(dealerIdx); setHonba(0); setWind(0); setHand(1);
+    setDealer(0); setInitialDealer(0); setHonba(0); setWind(0); setHand(1);
     setRiichi(new Set()); setPot(0); setSeq(1);
     setHandLog([]); setGameOver(false); setEndInfo(null); setStarted(true);
     setSaveMsg(''); setSetup(null);
@@ -468,6 +495,7 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
             </div>
             <div className="c-mode">{MODE_LABEL[mode]} · {rule.length}</div>
             <div className="round">{WIND[mode][wind % WIND[mode].length]}{hand}局</div>
+            <button className="kisha-btn" onClick={pickInitialDealer} disabled={handLog.length > 0 || dealerRolling}>起家</button>
             <div className="c-line">{honba} 本场</div>
             <div className="c-line">立直棒 {pot}</div>
             <div className="dice-row" onClick={rollDice}>
@@ -817,14 +845,13 @@ function Setup({ setup, setSetup, allPlayers, user, mode, setMode, onConfirm, ru
   user: AuthUser | null;
   mode: Mode;
   setMode: (m: Mode) => void;
-  onConfirm: (dealerIdx: number) => void;
+  onConfirm: () => void;
   rule: Record<string, any>;
   setRule: (r: Record<string, any>) => void;
 }) {
   const [pickerSeat, setPickerSeat] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [tempName, setTempName] = useState('');
-  const [dealerIdx, setDealerIdx] = useState(0);
 
   const set = (i: number, name: string, selection: string | null) =>
     setSetup({
@@ -891,15 +918,14 @@ function Setup({ setup, setSetup, allPlayers, user, mode, setMode, onConfirm, ru
             <div className="sec-label">模式</div>
             <div className="chips">
               {[4, 3, 2].map((m) => (
-                <button key={m} className={`chip ${mode === m ? 'on' : ''}`} onClick={() => { setMode(m as Mode); setDealerIdx(0); setSetup({ names: Array(m).fill(''), selections: Array(m).fill(null), startPoints: Array(m).fill(m === 2 ? 50000 : 25000) }); }}>{m}人</button>
+                <button key={m} className={`chip ${mode === m ? 'on' : ''}`} onClick={() => { setMode(m as Mode); setSetup({ names: Array(m).fill(''), selections: Array(m).fill(null), startPoints: Array(m).fill(m === 2 ? 50000 : 25000) }); }}>{m}人</button>
               ))}
             </div>
             <div className="sec-label">各家雀士（点击位置选人）</div>
             <div className="table">
               {SEATS[mode].map(([pos, angle], i) => (
                 <div key={pos} className="seat" style={{ gridArea: pos }}>
-                  <div className={`card ${dealerIdx === i ? 'dealer' : ''}`} style={{ transform: `rotate(${angle}deg)`, cursor: 'pointer' }} onClick={() => openPicker(i)}>
-                    <button className={`dealer-toggle ${dealerIdx === i ? 'on' : ''}`} onClick={(e) => { e.stopPropagation(); setDealerIdx(i); }}>庄</button>
+                  <div className="card" style={{ transform: `rotate(${angle}deg)`, cursor: 'pointer' }} onClick={() => openPicker(i)}>
                     <div className="name-row">
                       <span className="avatar">{setup.names[i]?.[0] || '?'}</span>
                       <span className="name">{setup.names[i] || '选人'}</span>
@@ -952,8 +978,8 @@ function Setup({ setup, setSetup, allPlayers, user, mode, setMode, onConfirm, ru
               <div className="form-row"><span className="fl">得点保留一位小数</span><button className={`tgl ${rule.keepDecimal ? 'on' : ''}`} onClick={() => setRule({ ...rule, keepDecimal: !rule.keepDecimal })}>{rule.keepDecimal ? '是' : '否'}</button></div>
             </div>
             <div className="sh-foot">
-              <button className="btn-cancel" onClick={() => setDealerIdx(Math.floor(Math.random() * mode))}>随机庄家</button>
-              <button className="btn-ok" onClick={() => onConfirm(dealerIdx)}>开局</button>
+              <button className="btn-cancel" onClick={() => setSetup(null)}>取消</button>
+              <button className="btn-ok" onClick={() => onConfirm()}>开局</button>
             </div>
           </>
         )}
