@@ -630,6 +630,7 @@ function HanFuTable({ type, isDealer, mode, kiriage, angle, onSelect, onClose }:
   onSelect: (han: number, fu: number) => void;
   onClose: () => void;
 }) {
+  const [showMore, setShowMore] = useState(false);
   const tiers = [
     { han: 5, label: '5番', name: '满贯' },
     { han: 6, label: '6~7番', name: '跳满' },
@@ -646,15 +647,18 @@ function HanFuTable({ type, isDealer, mode, kiriage, angle, onSelect, onClose }:
           {[1, 2, 3, 4].map((han) => (
             <div key={han} className="hf-col">
               <div className="hf-col-title">{han}番</div>
-              {cellsFor(han, type, isDealer, mode, kiriage).map((c, i) => (
-                <button key={i} className={`hf-cell ${c.kind}`} disabled={c.kind === 'invalid'} onClick={() => onSelect(c.han, c.fu)}>
-                  <span className="hf-fu">{c.fuLabel}</span>
-                  <span className="hf-score">{c.score}</span>
-                </button>
-              ))}
+              {cellsFor(han, type, isDealer, mode, kiriage)
+                .filter((c) => showMore || c.fu < 60)
+                .map((c, i) => (
+                  <button key={i} className={`hf-cell ${c.kind}`} disabled={c.kind === 'invalid'} onClick={() => onSelect(c.han, c.fu)}>
+                    <span className="hf-fu">{c.fuLabel}</span>
+                    <span className="hf-score">{c.score}</span>
+                  </button>
+                ))}
             </div>
           ))}
         </div>
+        <button className="hf-more" onClick={() => setShowMore((v) => !v)}>{showMore ? '收起' : '显示更多'}</button>
         <div className="hf-tiers">
           {tiers.map((t) => (
             <button key={t.han} className="hf-tier" onClick={() => onSelect(t.han, 0)}>

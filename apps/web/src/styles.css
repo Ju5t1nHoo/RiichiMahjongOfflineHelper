@@ -170,10 +170,11 @@ body {
 .hf-cell.mangan { background: var(--felt); border-color: var(--felt); }
 .hf-cell.mangan .hf-fu { color: rgba(255,255,255,0.85); }
 .hf-cell.mangan .hf-score { color: #fff; }
-.hf-tiers { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
-.hf-tier { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); cursor: pointer; }
-.hf-tier .hf-tier-name { font-size: 14px; font-weight: 700; }
-.hf-tier .hf-tier-score { font-size: 16px; font-weight: 800; color: var(--accent); }
+.hf-tiers { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.hf-more { margin-top: 10px; width: 100%; padding: 9px; border: 1px dashed var(--line); border-radius: 8px; background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+.hf-tier { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); cursor: pointer; }
+.hf-tier .hf-tier-name { font-size: 16px; font-weight: 700; }
+.hf-tier .hf-tier-score { font-size: 18px; font-weight: 800; color: var(--accent); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { padding: 7px 12px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; font-size: 13px; }
 .chip.on { background: var(--felt); color: #fff; border-color: var(--felt); font-weight: 600; }
