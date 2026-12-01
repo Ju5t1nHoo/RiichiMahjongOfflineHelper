@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { finalScores, type Mode, type RuleSnapshot } from '@riichi/rules';
 import { games, players, type AuthUser } from '../api';
-import { UMA_OPTIONS, RULE_FIELDS, CUSTOM_UMA, umaArray, fromRuleSnapshot } from '../ruleConfig';
+import { UMA_OPTIONS, QUICK_RULE_FIELDS, CUSTOM_UMA, umaArray, fromRuleSnapshot } from '../ruleConfig';
 
 const MODE_LABEL: Record<Mode, string> = { 4: '四人', 3: '三人', 2: '二人' };
 const SEAT_POS: Record<Mode, string[]> = {
@@ -17,8 +17,8 @@ export default function QuickScore({ user, prefill, onPrefillDone }: { user: Aut
   const [seatPlayers, setSeatPlayers] = useState<(string | null)[]>(Array(4).fill(null));
   const [scores, setScores] = useState<string[]>(Array(4).fill('')); // 百点单位文本，'' = 未填
   const [startPoints, setStartPoints] = useState(25000);
-  const [oka, setOka] = useState(30000);
-  const [umaLabel, setUmaLabel] = useState('10-5');
+  const [oka, setOka] = useState(25000);
+  const [umaLabel, setUmaLabel] = useState('15-5');
   const [customUma, setCustomUma] = useState('');
   const [error, setError] = useState('');
   const [saved, setSaved] = useState<any | null>(null);
@@ -47,14 +47,14 @@ export default function QuickScore({ user, prefill, onPrefillDone }: { user: Aut
     setScores(Array(m).fill(''));
     setStartPoints(Number(r.startPoints) || (m === 2 ? 50000 : 25000));
     setOka(Number(r.oka) || (m === 2 ? 50000 : 25000));
-    setUmaLabel(r.uma ?? '');
+    setUmaLabel(r.uma ?? QUICK_RULE_FIELDS[m].uma);
     setCustomUma(r.umaCustom ?? '');
     setError(''); setSaved(null);
     onPrefillDone?.();
   }, [prefill]);
 
   const switchMode = (m: Mode) => {
-    const r = RULE_FIELDS[m];
+    const r = QUICK_RULE_FIELDS[m];
     setMode(m);
     setSeatPlayers(Array(m).fill(null));
     setScores(Array(m).fill(''));

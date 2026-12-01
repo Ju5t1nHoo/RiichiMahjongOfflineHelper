@@ -33,6 +33,13 @@ export const RULE_FIELDS: Record<Mode, Record<string, any>> = {
   2: { length: '半庄战', startPoints: 50000, oka: 50000, honbaStick: 300, notenBappu: 3000, extendBelowOka: true, hanMin: '一番缚', kiriage: false, hakoshita: true, unlimitedTopRenchan: false, uma: '+10/-10', keepDecimal: true },
 };
 
+/** 牌局录分的独立默认值（不读规则默认设置，见 ADR-0009）：返点 = 基础分（无オカ）、四人马点 15-5 */
+export const QUICK_RULE_FIELDS: Record<Mode, Record<string, any>> = {
+  4: { startPoints: 25000, oka: 25000, uma: '15-5' },
+  3: { startPoints: 25000, oka: 25000, uma: '+10/0/-10' },
+  2: { startPoints: 50000, oka: 50000, uma: '+10/-10' },
+};
+
 /** 从规则记录解析马点数组：预设标签 → UMA_MAP；自定义 → umaCustom 逗号分隔 */
 export const umaArray = (r: { uma?: string; umaCustom?: string }): number[] =>
   r.uma === CUSTOM_UMA
