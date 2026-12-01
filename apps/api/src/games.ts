@@ -1,13 +1,12 @@
 import { Hono } from 'hono';
 import { prisma } from './db';
-import { authMiddleware, type Variables } from './auth';
+import { authMiddleware, optionalAuthMiddleware, type AuthUser, type Variables } from './auth';
 import { settleRon, settleTsumo, settleNoten, settleChombo, finalScores, type RoundContext, type RonWinner, type RuleSnapshot } from '@riichi/rules';
 
 export const games = new Hono<{ Variables: Variables }>();
-games.use('*', authMiddleware);
 
 // 开局：创建牌局（进行中），participants: [{ seat, playerId?, tempName? }]
-games.post('/', async (c) => {
+games.post('/', authMiddleware, async (c) => {
   const user = c.get('user');
   const { mode, ruleSnapshot, participants, liveState } = await c.req.json();
   if (!mode || !ruleSnapshot || !Array.isArray(participants)) {
@@ -34,7 +33,7 @@ games.post('/', async (c) => {
 });
 
 // 牌局录分：直接录入终局素点，校验总分并计算得点/顺位后落库（FINISHED）
-games.post('/quick', async (c) => {
+games.post('/quick', authMiddleware, async (c) => {
   const user = c.get('user');
   const { mode, ruleSnapshot, participants } = await c.req.json();
   if (![2, 3, 4].includes(mode)) return c.json({ error: 'mode 必须是 2 / 3 / 4' }, 400);
@@ -96,7 +95,7 @@ games.post('/quick', async (c) => {
 });
 
 // 我的创建（含进行中/已终局）
-games.get('/mine', async (c) => {
+games.get('/mine', authMiddleware, async (c) => {
   const user = c.get('user');
   const mode = c.req.query('mode');
   const list = await prisma.game.findMany({
@@ -123,9 +122,9 @@ games.get('/feed', async (c) => {
 });
 
 // 牌局详情（含逐局结算）
-games.get('/:id', async (c) => {
-  const user = c.get('user');
-  const id = c.req.param('id');
+games.get('/:id', optionalAuthMiddleware, async (c) => {
+  const user = c.get('user') as AuthUser | undefined;
+  const id = c.req.param('id')!;
   const game = await prisma.game.findUnique({
     where: { id },
     include: {
@@ -136,16 +135,16 @@ games.get('/:id', async (c) => {
   });
   if (!game) return c.json({ error: '牌局不存在' }, 404);
   // 已终局牌局公开；进行中牌局仅创建者可查看
-  if (game.status !== 'FINISHED' && game.creatorUserId !== user.id) {
+  if (game.status !== 'FINISHED' && (!user || game.creatorUserId !== user.id)) {
     return c.json({ error: '无权限' }, 403);
   }
   return c.json(game);
 });
 
 // 终局 / 恢复 / 起家：改状态 + 写入终局素点/得点/顺位，或更新 liveState
-games.patch('/:id', async (c) => {
+games.patch('/:id', authMiddleware, async (c) => {
   const user = c.get('user');
-  const id = c.req.param('id');
+  const id = c.req.param('id')!;
   const { status, participants, liveState } = await c.req.json();
   const game = await prisma.game.findUnique({ where: { id } });
   if (!game || game.creatorUserId !== user.id) return c.json({ error: '无权限' }, 403);
@@ -174,9 +173,9 @@ games.patch('/:id', async (c) => {
 });
 
 // 追加一条结算：用 @riichi/rules 复核点数并落库
-games.post('/:id/settlements', async (c) => {
+games.post('/:id/settlements', authMiddleware, async (c) => {
   const user = c.get('user');
-  const id = c.req.param('id');
+  const id = c.req.param('id')!;
   const game = await prisma.game.findUnique({ where: { id }, include: { participants: true } });
   if (!game || game.creatorUserId !== user.id) return c.json({ error: '无权限' }, 403);
 
@@ -230,9 +229,9 @@ games.post('/:id/settlements', async (c) => {
 });
 
 // 撤销：删除 seq ≥ from 的结算记录，并把 liveState 回退到目标手结算前的快照
-games.delete('/:id/settlements', async (c) => {
+games.delete('/:id/settlements', authMiddleware, async (c) => {
   const user = c.get('user');
-  const id = c.req.param('id');
+  const id = c.req.param('id')!;
   const from = Number(c.req.query('from'));
   const game = await prisma.game.findUnique({ where: { id } });
   if (!game || game.creatorUserId !== user.id) return c.json({ error: '无权限' }, 403);

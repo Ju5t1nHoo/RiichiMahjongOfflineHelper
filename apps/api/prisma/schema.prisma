@@ -14,7 +14,7 @@ model User {
   signature    String   @default("")
   ruleDefaults Json?    @map("rule_defaults") // { "4": RuleSnapshot, "3": ..., "2": ... }
   createdAt    DateTime @default(now())
-  players      Player[]
+  playerBindings PlayerBinding[]
   games        Game[]
   sessions     Session[]
   feedbacks    Feedback[]
@@ -25,12 +25,23 @@ model Player {
   id           String            @id @default(cuid())
   name         String
   avatar       String? // 可选，默认名称首字文字头像（前端生成）
-  boundUserId  String?           @map("bound_user_id")
-  boundUser    User?             @relation(fields: [boundUserId], references: [id])
+  bindings     PlayerBinding[]
   participants GameParticipant[]
   yakumans     Yakuman[]
 
   @@index([name])
+}
+
+model PlayerBinding {
+  id        String   @id @default(cuid())
+  playerId  String   @map("player_id")
+  userId    String   @map("user_id")
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([playerId, userId])
+  @@index([userId])
 }
 
 model Session {

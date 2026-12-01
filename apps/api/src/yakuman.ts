@@ -13,10 +13,9 @@ const EXT = { jpeg: 'jpg', jpg: 'jpg', png: 'png', webp: 'webp' } as const;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 单张 ≤5MB
 
 export const yakuman = new Hono<{ Variables: Variables }>();
-yakuman.use('*', authMiddleware);
 
 // 记录役满：雀士 + 役种 + 发生时刻 + 照片（base64 data URL 1~3 张）
-yakuman.post('/', async (c) => {
+yakuman.post('/', authMiddleware, async (c) => {
   const user = c.get('user');
   const body = await c.req.json();
   const { playerId, yakumanType, yakumanTypeCustom, occurredAt, photos } = body ?? {};
@@ -85,9 +84,9 @@ yakuman.get('/photos/:file', async (c) => {
 });
 
 // 删除：仅上传者
-yakuman.delete('/:id', async (c) => {
+yakuman.delete('/:id', authMiddleware, async (c) => {
   const user = c.get('user');
-  const id = c.req.param('id');
+  const id = c.req.param('id')!;
   const rec = await prisma.yakuman.findUnique({ where: { id } });
   if (!rec) return c.json({ error: '记录不存在' }, 404);
   if (rec.creatorUserId !== user.id) return c.json({ error: '只能删除自己上传的役满' }, 403);

@@ -251,3 +251,34 @@ textarea { width: 100%; min-height: 110px; padding: 10px 12px; border: 1px solid
 .form-row input[type='number'] { width: 90px; text-align: right; }
 .tgl { min-width: 44px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 16px; background: #f0eadd; color: var(--muted); font-size: 13px; cursor: pointer; }
 .tgl.on { background: var(--felt); color: #fff; border-color: var(--felt); font-weight: 600; }
+
+/* 牌局录分方位卡 */
+.qk-card { gap: 4px; }
+.qk-input { width: 100%; padding: 6px 4px; border: 1px solid var(--line); border-radius: 8px; font-size: 17px; font-weight: 800; text-align: center; background: var(--card); color: var(--ink); outline: none; }
+.qk-input:focus { border-color: var(--felt); }
+.qk-score { font-size: 12px; font-weight: 700; }
+.qk-score .pos { color: var(--accent); }
+.qk-score .neg { color: #2e8b57; }
+.qk-score .zero { color: var(--muted); }
+
+/* 役满墙 */
+.yk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.yk-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.yk-photo-wrap { position: relative; }
+.yk-photo { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block; cursor: pointer; background: var(--line); }
+.yk-badge { position: absolute; top: 6px; right: 6px; padding: 2px 8px; border-radius: 10px; background: rgba(0,0,0,.55); color: #fff; font-size: 11px; font-weight: 600; }
+.yk-meta { padding: 8px 10px 10px; }
+.yk-name { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; }
+.yk-name .avatar { width: 24px; height: 24px; font-size: 12px; }
+.yk-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 70; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+.lightbox img { max-width: 100%; max-height: 78vh; object-fit: contain; }
+.lb-close { position: absolute; top: 16px; right: 16px; color: #fff; font-size: 24px; background: none; border: none; cursor: pointer; line-height: 1; }
+.lb-nav { position: absolute; top: 50%; transform: translateY(-50%); color: #fff; font-size: 40px; background: none; border: none; cursor: pointer; padding: 12px; line-height: 1; }
+.lb-prev { left: 4px; }
+.lb-next { right: 4px; }
+.lb-count { color: #fff; font-size: 13px; margin-top: 12px; }
+.yk-photo-preview { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.yk-preview-item { position: relative; }
+.yk-preview-item img { width: 80px; height: 80px; object-fit: cover; border-radius: 8px; }
+.yk-preview-del { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: none; background: var(--accent); color: #fff; font-size: 12px; cursor: pointer; line-height: 1; }

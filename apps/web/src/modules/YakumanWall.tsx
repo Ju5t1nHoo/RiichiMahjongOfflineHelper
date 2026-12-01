@@ -49,6 +49,8 @@ export default function YakumanWall() {
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState('');
   const [formOpen, setFormOpen] = useState(false);
+  const [lightbox, setLightbox] = useState<{ photos: string[]; index: number } | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
 
   const load = async (s: number) => {
     try {
@@ -65,10 +67,12 @@ export default function YakumanWall() {
     load(0);
   }, []);
 
-  const remove = async (id: string) => {
+  const doRemove = async () => {
+    if (!confirmId) return;
     try {
-      await yakuman.remove(id);
-      setRecords((r) => r.filter((x) => x.id !== id));
+      await yakuman.remove(confirmId);
+      setRecords((r) => r.filter((x) => x.id !== confirmId));
+      setConfirmId(null);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -78,37 +82,84 @@ export default function YakumanWall() {
     <div>
       <div className="sub-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span>役满墙</span>
-        <button className="btn-mini" onClick={() => setFormOpen(true)}>记录役满</button>
+        {me && <button className="btn-mini" onClick={() => setFormOpen(true)}>记录役满</button>}
       </div>
       {error && <div className="error">{error}</div>}
       {records.length === 0 && !error && <div className="placeholder">暂无役满记录</div>}
-      <div className="list">
-        {records.map((r) => (
-          <div key={r.id} className="row">
-            <span className="avatar">{r.player?.name?.[0]}</span>
-            <div className="row-body">
-              <div className="row-name">{r.player?.name}</div>
-              <div className="row-sub">
-                {r.yakumanType === YAKUMAN_OTHER ? `其它 · ${r.yakumanTypeCustom}` : r.yakumanType} · {fmtTime(r.occurredAt)}
+      <div className="yk-grid">
+        {records.map((r) => {
+          const type = r.yakumanType === YAKUMAN_OTHER ? `其它 · ${r.yakumanTypeCustom}` : r.yakumanType;
+          return (
+            <div key={r.id} className="yk-card">
+              <div className="yk-photo-wrap">
+                <img
+                  className="yk-photo"
+                  src={photoUrl(r.photos?.[0])}
+                  alt={r.player?.name}
+                  onClick={() => setLightbox({ photos: r.photos ?? [], index: 0 })}
+                />
+                {(r.photos?.length ?? 0) > 1 && <span className="yk-badge">{r.photos.length} 张</span>}
               </div>
-              <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-                {r.photos?.map((f: string) => (
-                  <img key={f} src={photoUrl(f)} style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 6 }} />
-                ))}
+              <div className="yk-meta">
+                <div className="yk-name">
+                  <span className="avatar">{r.player?.name?.[0]}</span>
+                  <span>{r.player?.name}</span>
+                </div>
+                <div className="yk-sub">{type} · {fmtTime(r.occurredAt)}</div>
+                {me && r.creatorUserId === me.id && (
+                  <button className="btn-mini danger" style={{ marginTop: 6 }} onClick={() => setConfirmId(r.id)}>删除</button>
+                )}
               </div>
             </div>
-            {me && r.creatorUserId === me.id && <button className="btn-mini" onClick={() => remove(r.id)}>删除</button>}
-          </div>
-        ))}
+          );
+        })}
       </div>
       {hasMore && (
         <button className="btn-primary" onClick={() => { const s = skip + 20; setSkip(s); load(s); }}>加载更多</button>
       )}
+
       {formOpen && (
         <YakumanForm
           onClose={() => setFormOpen(false)}
           onSaved={(rec) => { setRecords((r) => [rec, ...r]); setFormOpen(false); }}
         />
+      )}
+
+      {lightbox && (
+        <div className="lightbox" onClick={() => setLightbox(null)}>
+          <button className="lb-close" onClick={() => setLightbox(null)}>✕</button>
+          {lightbox.photos.length > 1 && (
+            <button
+              className="lb-nav lb-prev"
+              onClick={(e) => { e.stopPropagation(); setLightbox({ ...lightbox, index: (lightbox.index - 1 + lightbox.photos.length) % lightbox.photos.length }); }}
+            >‹</button>
+          )}
+          <img
+            src={photoUrl(lightbox.photos[lightbox.index])}
+            alt="役满照片"
+            onClick={(e) => e.stopPropagation()}
+          />
+          {lightbox.photos.length > 1 && (
+            <button
+              className="lb-nav lb-next"
+              onClick={(e) => { e.stopPropagation(); setLightbox({ ...lightbox, index: (lightbox.index + 1) % lightbox.photos.length }); }}
+            >›</button>
+          )}
+          <div className="lb-count">{lightbox.index + 1} / {lightbox.photos.length}</div>
+        </div>
+      )}
+
+      {confirmId && (
+        <div className="sheet-mask" onClick={() => setConfirmId(null)}>
+          <div className="sheet end-confirm" onClick={(e) => e.stopPropagation()}>
+            <div className="sh-head"><span className="sh-title">删除确认</span></div>
+            <div className="end-confirm-text">确定删除这条役满记录？删除后不可恢复。</div>
+            <div className="sh-foot">
+              <button className="btn-cancel" onClick={() => setConfirmId(null)}>取消</button>
+              <button className="btn-ok" onClick={doRemove}>删除</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -133,7 +184,7 @@ function YakumanForm({ onClose, onSaved }: { onClose: () => void; onSaved: (rec:
   }, []);
 
   const nameOf = (id: string | null) => allPlayers.find((p) => p.id === id)?.name ?? '';
-  const myPlayers = allPlayers.filter((p) => p.boundUserId === myId);
+  const myPlayers = allPlayers.filter((p) => p.boundUserIds?.includes(myId));
   const q = search.trim().toLowerCase();
   const searched = q ? allPlayers.filter((p) => (p.name || '').toLowerCase().includes(q)) : [];
 
@@ -220,23 +271,28 @@ function YakumanForm({ onClose, onSaved }: { onClose: () => void; onSaved: (rec:
         <button className="btn-mini" onClick={() => setPicker(true)}>{playerId ? nameOf(playerId) : '选择雀士'}</button>
 
         <div className="sec-label">役满役种</div>
-        <select value={yakumanType} onChange={(e) => setYakumanType(e.target.value)}>
-          {YAKUMAN_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-          <option value={YAKUMAN_OTHER}>{YAKUMAN_OTHER}</option>
-        </select>
+        <div className="chips">
+          {YAKUMAN_TYPES.map((t) => (
+            <button key={t} className={`chip ${yakumanType === t ? 'on' : ''}`} onClick={() => setYakumanType(t)}>{t}</button>
+          ))}
+          <button className={`chip ${yakumanType === YAKUMAN_OTHER ? 'on' : ''}`} onClick={() => setYakumanType(YAKUMAN_OTHER)}>其它</button>
+        </div>
         {yakumanType === YAKUMAN_OTHER && (
-          <div className="field"><input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="填写具体役满名称" /></div>
+          <div className="field" style={{ marginTop: 8 }}><input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="填写具体役满名称" /></div>
         )}
 
         <div className="sec-label">发生时刻</div>
         <input type="datetime-local" value={occurredAt} onChange={(e) => setOccurredAt(e.target.value)} />
 
-        <div className="sec-label">照片（1~3 张，jpg/png）</div>
-        <input type="file" accept="image/*" multiple onChange={onFiles} />
+        <div className="sec-label">照片（{photos.length}/3，jpg/png）</div>
+        <input type="file" accept="image/*" multiple onChange={onFiles} disabled={photos.length >= 3} />
         {photos.length > 0 && (
-          <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+          <div className="yk-photo-preview">
             {photos.map((p, i) => (
-              <img key={i} src={p} style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 6 }} />
+              <div key={i} className="yk-preview-item">
+                <img src={p} alt={`照片 ${i + 1}`} />
+                <button className="yk-preview-del" onClick={() => setPhotos(photos.filter((_, k) => k !== i))}>✕</button>
+              </div>
             ))}
           </div>
         )}

@@ -4,10 +4,14 @@ import { games, players, type AuthUser } from '../api';
 import { UMA_OPTIONS, RULE_FIELDS, CUSTOM_UMA, umaArray } from '../ruleConfig';
 
 const MODE_LABEL: Record<Mode, string> = { 4: '四人', 3: '三人', 2: '二人' };
-const START_PRESETS = [25000, 27000, 30000, 50000];
-const OKA_PRESETS = [30000, 25000, 50000];
+const SEAT_POS: Record<Mode, string[]> = {
+  4: ['top', 'left', 'bottom', 'right'],
+  3: ['top', 'left', 'right'],
+  2: ['top', 'bottom'],
+};
+const POS_LABEL: Record<string, string> = { top: '上', left: '左', bottom: '下', right: '右' };
 
-export default function QuickScore({ user }: { user: AuthUser }) {
+export default function QuickScore({ user }: { user: AuthUser | null }) {
   const [mode, setMode] = useState<Mode>(4);
   const [allPlayers, setAllPlayers] = useState<any[]>([]);
   const [seatPlayers, setSeatPlayers] = useState<(string | null)[]>(Array(4).fill(null));
@@ -20,6 +24,7 @@ export default function QuickScore({ user }: { user: AuthUser }) {
   const [saved, setSaved] = useState<any | null>(null);
   const [pickerSeat, setPickerSeat] = useState<number | null>(null);
   const [search, setSearch] = useState('');
+  const [showRules, setShowRules] = useState(false);
 
   useEffect(() => {
     players.list().then(setAllPlayers).catch(() => {});
@@ -63,7 +68,7 @@ export default function QuickScore({ user }: { user: AuthUser }) {
 
   const save = async () => {
     setError('');
-    if (!valid) return;
+    if (!valid || !user) return;
     const participants = seatPlayers.map((pid, i) => ({ seat: i, playerId: pid!, finalRawScore: scores[i] }));
     try {
       const g = await games.quick({ mode, ruleSnapshot: buildRule(), participants });
@@ -75,11 +80,13 @@ export default function QuickScore({ user }: { user: AuthUser }) {
 
   const nameOf = (id: string | null) => allPlayers.find((p) => p.id === id)?.name ?? '';
   const previewOrder = results ? results.map((r, i) => ({ i, ...r })).sort((a, b) => a.rank - b.rank) : [];
-  const myPlayers = allPlayers.filter((p) => p.boundUserId === user.id);
+  const myPlayers = user ? allPlayers.filter((p) => p.boundUserIds?.includes(user.id)) : [];
   const q = search.trim().toLowerCase();
   const searched = q ? allPlayers.filter((p) => (p.name || '').toLowerCase().includes(q)) : [];
   const taken = (id: string) => seatPlayers.some((pid, k) => k !== pickerSeat && pid === id);
   const pick = (p: any) => { if (pickerSeat != null) setSeatPlayers(seatPlayers.map((pid, k) => (k === pickerSeat ? p.id : pid))); setPickerSeat(null); };
+  const openPicker = (i: number) => { setSearch(''); setPickerSeat(i); };
+  const fmtScore = (v: number) => (v > 0 ? '+' : '') + v;
 
   return (
     <div className="quick">
@@ -91,80 +98,86 @@ export default function QuickScore({ user }: { user: AuthUser }) {
       </div>
 
       <div className="sec-label">各家雀士与终局素点（百点）</div>
-      <div className="list">
-        {Array.from({ length: mode }).map((_, i) => (
-          <div key={i} className="row">
-            <span className="rank-num">{i + 1}</span>
-            <button
-              className="grow"
-              style={{ textAlign: 'left', cursor: 'pointer' }}
-              onClick={() => { setSearch(''); setPickerSeat(i); }}
-            >
-              {nameOf(seatPlayers[i]) || '选择雀士'}
-            </button>
-            <input
-              type="number"
-              step={1}
-              style={{ width: 64, textAlign: 'right' }}
-              value={scores[i] / 100}
-              onChange={(e) => setScores(scores.map((s, k) => (k === i ? Number(e.target.value) * 100 : s)))}
-            />
-          </div>
-        ))}
-      </div>
-      {allPlayers.length === 0 && <div className="save-msg">暂无雀士，请先到「个人中心 → 雀士管理」创建。</div>}
-
-      <div className="sec-label">基础分（校验总分用，百点）</div>
-      <div className="chips">
-        {START_PRESETS.map((v) => (
-          <button key={v} className={`chip ${startPoints === v ? 'on' : ''}`} onClick={() => setStartPoints(v)}>{v / 100}</button>
-        ))}
-      </div>
-      <div className="form">
-        <div className="form-row"><span className="fl">基础分</span><input type="number" step={1} value={startPoints / 100} onChange={(e) => setStartPoints(Number(e.target.value) * 100)} /></div>
-      </div>
-
-      <div className="sec-label">返点（算得点用，百点）</div>
-      <div className="chips">
-        {OKA_PRESETS.map((v) => (
-          <button key={v} className={`chip ${oka === v ? 'on' : ''}`} onClick={() => setOka(v)}>{v / 100}</button>
-        ))}
-      </div>
-      <div className="form">
-        <div className="form-row"><span className="fl">返点</span><input type="number" step={1} value={oka / 100} onChange={(e) => setOka(Number(e.target.value) * 100)} /></div>
-      </div>
-
-      <div className="sec-label">马点（算得点用）</div>
-      <div className="form">
-        <div className="form-row">
-          <span className="fl">马点</span>
-          <select
-            value={umaLabel}
-            onChange={(e) => { setUmaLabel(e.target.value); if (e.target.value !== CUSTOM_UMA) setCustomUma(''); }}
-          >
-            {UMA_OPTIONS[mode].map((o) => <option key={o} value={o}>{o}</option>)}
-            <option value={CUSTOM_UMA}>自定义…</option>
-          </select>
+      <div className="table">
+        {SEAT_POS[mode].map((pos, i) => {
+          const pid = seatPlayers[i];
+          const nm = nameOf(pid);
+          const r = results ? results[i] : null;
+          const scCls = r ? (r.score > 0 ? 'pos' : r.score < 0 ? 'neg' : 'zero') : 'zero';
+          return (
+            <div key={pos} className="seat" style={{ gridArea: pos }}>
+              <div className="card qk-card">
+                <div className="name-row" style={{ cursor: 'pointer' }} onClick={() => openPicker(i)}>
+                  <span className="avatar">{nm[0] || '?'}</span>
+                  <span className="name">{nm || '选人'}</span>
+                </div>
+                <span className="badge">{POS_LABEL[pos]}</span>
+                <input
+                  className="qk-input"
+                  type="number"
+                  step={1}
+                  value={scores[i] / 100}
+                  onChange={(e) => setScores(scores.map((s, k) => (k === i ? Number(e.target.value) * 100 : s)))}
+                />
+                <div className="qk-score">
+                  {r ? <span className={scCls}>{r.rank}位 {fmtScore(r.score)}</span> : <span className="zero">—</span>}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        <div className="center" style={{ gridArea: 'center' }}>
+          <div className="sub">总分 {total}</div>
+          <div className="sub">应为 {expect}</div>
+          <div className="sub" style={{ fontWeight: 700 }}>{total === expect ? '✓ 总分正确' : `✗ ${diff > 0 ? `多 ${diff}` : `少 ${-diff}`}`}</div>
         </div>
       </div>
-      {umaLabel === CUSTOM_UMA && (
-        <div className="field">
-          <input
-            value={customUma}
-            onChange={(e) => setCustomUma(e.target.value)}
-            placeholder={`${mode} 个整数，逗号分隔，如 ${mode === 4 ? '30,10,-10,-30' : mode === 3 ? '30,0,-30' : '30,-30'}`}
-          />
-        </div>
+
+      {allPlayers.length === 0 && (
+        <div className="save-msg">{user ? '暂无雀士，请先到「个人中心 → 雀士管理」创建。' : '暂无雀士（登录后可到个人中心创建）。'}</div>
       )}
 
       <div className="preview">
-        <div>总分 {total} · 应为 {expect}</div>
-        <div className={total === expect ? '' : 'error'}>{total === expect ? '✓ 总分正确' : `✗ ${diff > 0 ? `多 ${diff}` : `少 ${-diff}`}`}</div>
         {!scoresOk && <div className="error">素点需为整数（百点单位）</div>}
-        {!ptsOk && <div className="error">基础分/返点需为整数（百点单位）</div>}
-        {!umaOk && <div className="error">马点需为 {mode} 个整数</div>}
         {dupId && <div className="error">同一雀士不能占多个座位</div>}
       </div>
+
+      <button className="hf-more" onClick={() => setShowRules((v) => !v)}>
+        {showRules ? '收起规则（基础分 / 返点 / 马点）' : '展开规则（基础分 / 返点 / 马点）'}
+      </button>
+      {showRules && (
+        <div className="form" style={{ marginTop: 10 }}>
+          <div className="form-row">
+            <span className="fl">基础分</span>
+            <input type="number" step={1} value={startPoints / 100} onChange={(e) => setStartPoints(Number(e.target.value) * 100)} />
+          </div>
+          <div className="form-row">
+            <span className="fl">返点</span>
+            <input type="number" step={1} value={oka / 100} onChange={(e) => setOka(Number(e.target.value) * 100)} />
+          </div>
+          <div className="form-row">
+            <span className="fl">马点</span>
+            <select
+              value={umaLabel}
+              onChange={(e) => { setUmaLabel(e.target.value); if (e.target.value !== CUSTOM_UMA) setCustomUma(''); }}
+            >
+              {UMA_OPTIONS[mode].map((o) => <option key={o} value={o}>{o}</option>)}
+              <option value={CUSTOM_UMA}>自定义…</option>
+            </select>
+          </div>
+          {umaLabel === CUSTOM_UMA && (
+            <div className="field" style={{ padding: '0 16px 12px' }}>
+              <input
+                value={customUma}
+                onChange={(e) => setCustomUma(e.target.value)}
+                placeholder={`${mode} 个整数，逗号分隔，如 ${mode === 4 ? '30,10,-10,-30' : mode === 3 ? '30,0,-30' : '30,-30'}`}
+              />
+            </div>
+          )}
+          {!ptsOk && <div className="error">基础分/返点需为整数（百点单位）</div>}
+          {!umaOk && <div className="error">马点需为 {mode} 个整数</div>}
+        </div>
+      )}
 
       {previewOrder.length > 0 && (
         <>
@@ -191,7 +204,12 @@ export default function QuickScore({ user }: { user: AuthUser }) {
           <button className="btn-primary" onClick={() => switchMode(mode)}>再录一局</button>
         </div>
       ) : (
-        <button className="btn-primary" disabled={!valid} onClick={save}>保存并计入统计</button>
+        <>
+          <button className="btn-primary" disabled={!valid || !user} onClick={save}>
+            {user ? '保存并计入统计' : '登录后保存'}
+          </button>
+          {!user && <div className="save-msg">未登录只能试算与预览，登录后保存并计入统计。</div>}
+        </>
       )}
       {error && <div className="error">{error}</div>}
 

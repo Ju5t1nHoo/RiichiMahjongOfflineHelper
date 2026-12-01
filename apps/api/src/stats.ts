@@ -1,9 +1,8 @@
 import { Hono } from 'hono';
 import { prisma } from './db';
-import { authMiddleware, type Variables } from './auth';
+import type { Variables } from './auth';
 
 export const stats = new Hono<{ Variables: Variables }>();
-stats.use('*', authMiddleware);
 
 interface Agg {
   playerId: string;
@@ -102,16 +101,17 @@ stats.get('/players/:id', async (c) => {
   const found = (await aggregate(mode, id))[0];
   if (!found) return c.json({ error: '雀士不存在或无数据' }, 404);
 
-  const player = await prisma.player.findUnique({ where: { id } });
-  const boundUser = player?.boundUserId
-    ? await prisma.user.findUnique({ where: { id: player.boundUserId }, select: { username: true, signature: true } })
-    : null;
+  const player = await prisma.player.findUnique({
+    where: { id },
+    include: { bindings: { select: { user: { select: { username: true, signature: true } } } } },
+  });
+  const boundUsers = (player?.bindings ?? []).map((b) => b.user);
 
   const hs = await handStats(id, mode);
   const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : 0);
   return c.json({
     ...found,
-    boundUser,
+    boundUsers,
     net: Math.round(found.net * 10) / 10,
     hands: hs.hands,
     win: hs.win,

@@ -52,20 +52,30 @@ model User {
   passwordHash String
   signature    String   @default("")
   createdAt    DateTime @default(now())
-  players      Player[]
+  playerBindings PlayerBinding[]
   games        Game[]
   sessions     Session[]
   feedbacks    Feedback[]
 }
 
 model Player {
-  id          String  @id @default(cuid())
-  name        String
-  avatar      String?             // 可选，默认名称首字文字头像（前端生成）
-  boundUserId String? @map("bound_user_id")
-  boundUser   User?   @relation(fields: [boundUserId], references: [id])
+  id           String   @id @default(cuid())
+  name         String
+  avatar       String?  // 可选，默认名称首字文字头像（前端生成）
+  bindings     PlayerBinding[]
   participants GameParticipant[]
   @@index([name])
+}
+
+model PlayerBinding {
+  id        String   @id @default(cuid())
+  playerId  String   @map("player_id")
+  userId    String   @map("user_id")
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@unique([playerId, userId])
+  @@index([userId])
 }
 
 model Session {
@@ -161,10 +171,11 @@ model Feedback {
 | POST | /api/auth/login | 登录，下发 session cookie |
 | POST | /api/auth/logout | 退出 |
 | GET | /api/auth/me | 当前用户 |
-| GET | /api/players | 雀士搜索（含未绑定，用于「绑定雀士」） |
-| POST | /api/players | 创建雀士（自动绑定） |
-| PATCH | /api/players/:id | 编辑（名称/头像，仅限自己绑定） |
-| DELETE | /api/players/:id | 解绑（释放所有权） |
+| GET | /api/players | 雀士搜索（公开，返回绑定用户 id 列表） |
+| POST | /api/players | 创建雀士（自动绑定给当前用户） |
+| PATCH | /api/players/:id | 编辑（名称/头像，任意绑定者） |
+| DELETE | /api/players/:id | 解绑（仅移除自己这条绑定） |
+| POST | /api/players/:id/bind | 绑定雀士（若尚未被我绑定） |
 | POST | /api/games | 开局（创建牌局，保存为进行中） |
 | GET | /api/games/mine | 我的创建（含进行中/已终局） |
 | GET | /api/games/feed | 数据广场（已终局，时间倒序） |

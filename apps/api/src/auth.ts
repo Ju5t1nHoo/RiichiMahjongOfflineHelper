@@ -62,3 +62,15 @@ export const authMiddleware = async (c: Context<{ Variables: Variables }>, next:
   }
   return c.json({ error: '未登录' }, 401);
 };
+
+// 可选登录：有有效会话则注入 user，无会话也放行（用于游客可读、登录可写的接口）
+export const optionalAuthMiddleware = async (c: Context<{ Variables: Variables }>, next: Next) => {
+  const token = getToken(c);
+  if (token) {
+    const session = await prisma.session.findUnique({ where: { token }, include: { user: true } });
+    if (session && session.expiresAt > new Date()) {
+      c.set('user', { id: session.user.id, username: session.user.username, signature: session.user.signature });
+    }
+  }
+  return next();
+};

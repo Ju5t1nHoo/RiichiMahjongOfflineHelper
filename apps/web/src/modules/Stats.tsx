@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { games, stats } from '../api';
+import { games, stats, type AuthUser } from '../api';
 import YakumanWall from './YakumanWall';
 
 const fmtTime = (s: string) => {
@@ -33,8 +33,8 @@ const BLOCKS: { key: Block; label: string }[] = [
   { key: 'yakuman', label: '役满墙' },
 ];
 
-export default function Stats({ onResume }: { onResume?: (game: any) => void }) {
-  const [block, setBlock] = useState<Block>('mine');
+export default function Stats({ user, onResume }: { user: AuthUser | null; onResume?: (game: any) => void }) {
+  const [block, setBlock] = useState<Block>(user ? 'mine' : 'feed');
   const [mode, setMode] = useState(4);
   const [sort, setSort] = useState('total');
   const [data, setData] = useState<any[]>([]);
@@ -84,7 +84,7 @@ export default function Stats({ onResume }: { onResume?: (game: any) => void }) 
     <div>
       <div className="stats-head">
         <div className="tabs2">
-          {BLOCKS.map((b) => (
+          {(user ? BLOCKS : BLOCKS.filter((b) => b.key !== 'mine')).map((b) => (
             <button key={b.key} className={`tab2 ${block === b.key ? 'on' : ''}`} onClick={() => changeBlock(b.key)}>{b.label}</button>
           ))}
         </div>
@@ -293,8 +293,8 @@ function PlayerDetail({ playerId, initialMode, back }: { playerId: string; initi
         <div>
           <div className="uname">{d.name}</div>
           <div className="sig">牌局数 {d.games} · 平均顺位 {d.avgRank?.toFixed(2)}</div>
-          {d.boundUser ? (
-            <div className="sig">绑定用户：{d.boundUser.username}{d.boundUser.signature ? ` · ${d.boundUser.signature}` : ''}</div>
+          {d.boundUsers?.length ? (
+            <div className="sig">绑定用户：{d.boundUsers.map((u: any) => u.username).join('、')}</div>
           ) : (
             <div className="sig">未绑定用户</div>
           )}

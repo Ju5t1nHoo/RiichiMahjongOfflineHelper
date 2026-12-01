@@ -58,6 +58,7 @@ function Signature({ value, back }: { value: string; back: (s: string) => void }
 function Players({ user, back }: { user: AuthUser; back: () => void }) {
   const [list, setList] = useState<any[]>([]);
   const [name, setName] = useState('');
+  const [bindQ, setBindQ] = useState('');
   const [err, setErr] = useState('');
   const reload = () => players.list().then(setList).catch((e) => setErr(e.message));
   useEffect(() => { reload(); }, []);
@@ -67,8 +68,11 @@ function Players({ user, back }: { user: AuthUser; back: () => void }) {
     try { await players.create(name); setName(''); reload(); } catch (e) { setErr((e as Error).message); }
   };
 
-  const mine = list.filter((p) => p.boundUserId === user.id);
-  const unbound = list.filter((p) => p.boundUserId == null);
+  const mine = list.filter((p) => p.boundUserIds?.includes(user.id));
+  const q = bindQ.trim().toLowerCase();
+  const bindable = list
+    .filter((p) => !p.boundUserIds?.includes(user.id))
+    .filter((p) => !q || (p.name || '').toLowerCase().includes(q));
 
   return (
     <div>
@@ -84,14 +88,16 @@ function Players({ user, back }: { user: AuthUser; back: () => void }) {
         <input className="grow" value={name} onChange={(e) => setName(e.target.value)} placeholder="新雀士名称" />
         <button className="btn-mini" onClick={create}>创建</button>
       </div>
-      <div className="sub-head" style={{ marginTop: 16 }}>绑定未绑定的雀士</div>
-      {unbound.map((p) => (
+      <div className="sub-head" style={{ marginTop: 16 }}>绑定其他雀士</div>
+      <div className="field"><input value={bindQ} onChange={(e) => setBindQ(e.target.value)} placeholder="搜索全局雀士（含已被他人绑定的）" /></div>
+      {bindable.map((p) => (
         <div key={p.id} className="row">
           <span className="avatar">{p.name[0]}</span>
           <div className="row-body"><div className="row-name">{p.name}</div></div>
           <button className="btn-mini" onClick={() => players.bind(p.id).then(reload)}>绑定</button>
         </div>
       ))}
+      {bindable.length === 0 && <div className="placeholder">无匹配雀士</div>}
       {err && <div className="error">{err}</div>}
       <button className="btn-primary" onClick={back}>返回</button>
     </div>

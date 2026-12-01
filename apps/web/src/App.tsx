@@ -9,8 +9,8 @@ type Tab = 'score' | 'quick' | 'stats' | 'profile';
 
 const TABS: { key: Tab; label: string; icon: string; needsAuth: boolean }[] = [
   { key: 'score', label: '计分风盘', icon: '🀄', needsAuth: false },
-  { key: 'quick', label: '牌局录分', icon: '📝', needsAuth: true },
-  { key: 'stats', label: '数据统计', icon: '📊', needsAuth: true },
+  { key: 'quick', label: '牌局录分', icon: '📝', needsAuth: false },
+  { key: 'stats', label: '数据统计', icon: '📊', needsAuth: false },
   { key: 'profile', label: '个人中心', icon: '👤', needsAuth: true },
 ];
 
@@ -56,8 +56,8 @@ export default function App() {
         />
       ) : (
         <main className="content">
-          {tab === 'quick' && <QuickScore user={user!} />}
-          {tab === 'stats' && <Stats onResume={(g) => { setResume(g); goTab('score'); }} />}
+          {tab === 'quick' && <QuickScore user={user} />}
+          {tab === 'stats' && <Stats user={user} onResume={(g) => { setResume(g); goTab('score'); }} />}
           {tab === 'profile' && <Profile user={user!} onLogout={() => setUser(null)} />}
         </main>
       )}

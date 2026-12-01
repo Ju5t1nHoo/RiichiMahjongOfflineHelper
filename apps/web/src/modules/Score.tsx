@@ -867,7 +867,7 @@ function Setup({ setup, setSetup, allPlayers, user, mode, setMode, onConfirm, ru
   const setStartPoint = (i: number, v: number) =>
     setSetup({ ...setup, startPoints: setup.startPoints.map((sp, k) => (k === i ? v : sp)) });
 
-  const myPlayers = allPlayers.filter((p) => p.boundUserId === user?.id);
+  const myPlayers = allPlayers.filter((p) => p.boundUserIds?.includes(user?.id));
   const q = search.trim().toLowerCase();
   const searched = q ? allPlayers.filter((p) => (p.name || '').toLowerCase().includes(q)) : [];
   const isTaken = (id: string) => setup.selections.some((s, i) => i !== pickerSeat && s === id);
