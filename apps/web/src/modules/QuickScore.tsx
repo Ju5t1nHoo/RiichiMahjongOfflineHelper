@@ -15,7 +15,7 @@ export default function QuickScore({ user }: { user: AuthUser | null }) {
   const [mode, setMode] = useState<Mode>(4);
   const [allPlayers, setAllPlayers] = useState<any[]>([]);
   const [seatPlayers, setSeatPlayers] = useState<(string | null)[]>(Array(4).fill(null));
-  const [scores, setScores] = useState<number[]>(Array(4).fill(25000));
+  const [scores, setScores] = useState<string[]>(Array(4).fill('')); // 百点单位文本，'' = 未填
   const [startPoints, setStartPoints] = useState(25000);
   const [oka, setOka] = useState(30000);
   const [umaLabel, setUmaLabel] = useState('10-5');
@@ -34,7 +34,7 @@ export default function QuickScore({ user }: { user: AuthUser | null }) {
     const r = RULE_FIELDS[m];
     setMode(m);
     setSeatPlayers(Array(m).fill(null));
-    setScores(Array(m).fill(Number(r.startPoints)));
+    setScores(Array(m).fill(''));
     setStartPoints(Number(r.startPoints));
     setOka(Number(r.oka));
     setUmaLabel(r.uma);
@@ -45,13 +45,29 @@ export default function QuickScore({ user }: { user: AuthUser | null }) {
 
   const umaArr = umaArray({ uma: umaLabel, umaCustom: customUma });
 
-  const total = scores.reduce((a, b) => a + b, 0);
+  // 素点：百点单位文本 → 点数值；null = 未填或非法（空 / 非整数）
+  const parsed = scores.map((s) => {
+    const t = s.trim();
+    if (t === '') return null;
+    const n = Number(t);
+    if (!Number.isFinite(n) || !Number.isInteger(n)) return null;
+    return n * 100;
+  });
+  const allFilled = parsed.every((p) => p !== null);
+  const invalidAny = scores.some((s) => {
+    const t = s.trim();
+    if (t === '') return false;
+    const n = Number(t);
+    return !Number.isFinite(n) || !Number.isInteger(n);
+  });
+  const rawScores = allFilled ? (parsed as number[]) : [];
+  const total = parsed.reduce<number>((a, b) => a + (b ?? 0), 0);
   const expect = startPoints * mode;
   const diff = total - expect;
 
   const dupId = new Set(seatPlayers.filter(Boolean)).size !== seatPlayers.filter(Boolean).length;
   const seatsFilled = seatPlayers.every((p) => !!p) && !dupId;
-  const scoresOk = scores.every((s) => Number.isInteger(s) && s % 100 === 0);
+  const scoresOk = allFilled;
   const ptsOk = Number.isInteger(startPoints) && startPoints % 100 === 0 && Number.isInteger(oka) && oka % 100 === 0;
   const umaOk = umaArr.length === mode && umaArr.every((v) => Number.isInteger(v));
   const valid = seatsFilled && scoresOk && ptsOk && umaOk && total === expect;
@@ -64,12 +80,12 @@ export default function QuickScore({ user }: { user: AuthUser | null }) {
     uma: umaArr, keepDecimal: true,
   });
 
-  const results = umaOk ? finalScores(scores, buildRule(), 0) : null;
+  const results = umaOk && allFilled ? finalScores(rawScores, buildRule(), 0) : null;
 
   const save = async () => {
     setError('');
     if (!valid || !user) return;
-    const participants = seatPlayers.map((pid, i) => ({ seat: i, playerId: pid!, finalRawScore: scores[i] }));
+    const participants = seatPlayers.map((pid, i) => ({ seat: i, playerId: pid!, finalRawScore: rawScores[i] }));
     try {
       const g = await games.quick({ mode, ruleSnapshot: buildRule(), participants });
       setSaved(g);
@@ -114,10 +130,10 @@ export default function QuickScore({ user }: { user: AuthUser | null }) {
                 <span className="badge">{POS_LABEL[pos]}</span>
                 <input
                   className="qk-input"
-                  type="number"
-                  step={1}
-                  value={scores[i] / 100}
-                  onChange={(e) => setScores(scores.map((s, k) => (k === i ? Number(e.target.value) * 100 : s)))}
+                  type="text"
+                  placeholder="—"
+                  value={scores[i]}
+                  onChange={(e) => setScores(scores.map((s, k) => (k === i ? e.target.value : s)))}
                 />
                 <div className="qk-score">
                   {r ? <span className={scCls}>{r.rank}位 {fmtScore(r.score)}</span> : <span className="zero">—</span>}
@@ -127,9 +143,15 @@ export default function QuickScore({ user }: { user: AuthUser | null }) {
           );
         })}
         <div className="center" style={{ gridArea: 'center' }}>
-          <div className="sub">总分 {total}</div>
-          <div className="sub">应为 {expect}</div>
-          <div className="sub" style={{ fontWeight: 700 }}>{total === expect ? '✓ 总分正确' : `✗ ${diff > 0 ? `多 ${diff}` : `少 ${-diff}`}`}</div>
+          {allFilled ? (
+            <>
+              <div className="sub">总分 {total}</div>
+              <div className="sub">应为 {expect}</div>
+              <div className="sub" style={{ fontWeight: 700 }}>{total === expect ? '✓ 总分正确' : `✗ ${diff > 0 ? `多 ${diff}` : `少 ${-diff}`}`}</div>
+            </>
+          ) : (
+            <div className="sub">待填</div>
+          )}
         </div>
       </div>
 
@@ -138,7 +160,7 @@ export default function QuickScore({ user }: { user: AuthUser | null }) {
       )}
 
       <div className="preview">
-        {!scoresOk && <div className="error">素点需为整数（百点单位）</div>}
+        {invalidAny && <div className="error">素点需为整数（百点单位）</div>}
         {dupId && <div className="error">同一雀士不能占多个座位</div>}
       </div>
 
@@ -189,7 +211,7 @@ export default function QuickScore({ user }: { user: AuthUser | null }) {
                 <span className="avatar">{nameOf(seatPlayers[o.i])[0] || '?'}</span>
                 <div className="row-body">
                   <div className="row-name">{nameOf(seatPlayers[o.i]) || `座位 ${o.i + 1}`}</div>
-                  <div className="row-sub">素点 {scores[o.i]}</div>
+                  <div className="row-sub">素点 {rawScores[o.i]}</div>
                 </div>
                 <div className="row-val">{o.score > 0 ? '+' : ''}{o.score}</div>
               </div>
