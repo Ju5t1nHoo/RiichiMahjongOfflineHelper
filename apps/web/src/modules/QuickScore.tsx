@@ -185,15 +185,9 @@ export default function QuickScore({ user, prefill, onPrefillDone }: { user: Aut
           );
         })}
         <div className="center" style={{ gridArea: 'center' }}>
-          {allFilled ? (
-            <>
-              <div className="sub">总分 {total}</div>
-              <div className="sub">应为 {expect}</div>
-              <div className="sub" style={{ fontWeight: 700 }}>{total === expect ? '✓ 总分正确' : `✗ ${diff > 0 ? `多 ${diff}` : `少 ${-diff}`}`}</div>
-            </>
-          ) : (
-            <div className="sub">待填</div>
-          )}
+          <div className="sub">总分 {total}</div>
+          <div className="sub">应为 {expect}</div>
+          <div className="sub" style={{ fontWeight: 700 }}>{total === expect ? '✓ 总分正确' : `✗ ${diff > 0 ? `多 ${diff}` : `少 ${-diff}`}`}</div>
         </div>
       </div>
 
