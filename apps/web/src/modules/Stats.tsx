@@ -33,7 +33,7 @@ const BLOCKS: { key: Block; label: string }[] = [
   { key: 'yakuman', label: '役满墙' },
 ];
 
-export default function Stats({ user, onResume }: { user: AuthUser | null; onResume?: (game: any) => void }) {
+export default function Stats({ user, onResume, onRematch }: { user: AuthUser | null; onResume?: (game: any) => void; onRematch?: (game: any) => void }) {
   const [block, setBlock] = useState<Block>(user ? 'mine' : 'feed');
   const [mode, setMode] = useState(4);
   const [sort, setSort] = useState('total');
@@ -130,7 +130,7 @@ export default function Stats({ user, onResume }: { user: AuthUser | null; onRes
           const modeLabel = ({ 4: '4人', 3: '3人', 2: '2人' } as Record<number, string>)[item.mode] ?? `${item.mode}人`;
           const lengthLabel = item.ruleSnapshot?.length ?? '';
           const finished = item.status === 'FINISHED';
-          const isQuick = finished && (item._count?.settlements ?? 0) === 0;
+          const isQuick = finished && item.liveState == null;
           const title = isQuick ? modeLabel : `${modeLabel}${lengthLabel}`;
           const timeStr = finished && item.endedAt ? fmtTime(item.endedAt) : '进行中';
           const host = block === 'feed' ? `创建用户：${item.creator?.username ?? '—'} · ` : '';
@@ -153,6 +153,9 @@ export default function Stats({ user, onResume }: { user: AuthUser | null; onRes
                   </div>
                 )}
               </div>
+              {block === 'mine' && finished && (
+                <button className="rematch-btn" onClick={(e) => { e.stopPropagation(); onRematch?.(item); }}>再来一局</button>
+              )}
             </div>
           );
         })}

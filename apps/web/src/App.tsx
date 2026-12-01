@@ -21,6 +21,8 @@ export default function App() {
   const [resume, setResume] = useState<any | null>(null);
   const [scoreInGame, setScoreInGame] = useState(false); // 计分风盘是否牌局进行中
   const [navRevealed, setNavRevealed] = useState(false); // 进行中是否已用「返回」唤出标签栏
+  const [scorePrefill, setScorePrefill] = useState<any | null>(null); // 再来一局 → 计分风盘开局预填
+  const [quickPrefill, setQuickPrefill] = useState<any | null>(null); // 再来一局 → 牌局录分预填
 
   useEffect(() => {
     auth.me().then(setUser).catch(() => setUser(null)).finally(() => setReady(true));
@@ -34,6 +36,12 @@ export default function App() {
     setTab(t);
     if (t !== 'score') setScoreInGame(false);
     setNavRevealed(false);
+  };
+
+  const onRematch = (g: any) => {
+    const isQuick = g.liveState == null; // 录分局没有 liveState
+    if (isQuick) { setQuickPrefill(g); goTab('quick'); }
+    else { setScorePrefill(g); goTab('score'); }
   };
 
   const current = TABS.find((t) => t.key === tab)!;
@@ -53,11 +61,13 @@ export default function App() {
           onResumeDone={() => setResume(null)}
           onShowNav={() => setNavRevealed(true)}
           onGameStateChange={setScoreInGame}
+          prefill={scorePrefill}
+          onPrefillDone={() => setScorePrefill(null)}
         />
       ) : (
         <main className="content">
-          {tab === 'quick' && <QuickScore user={user} />}
-          {tab === 'stats' && <Stats user={user} onResume={(g) => { setResume(g); goTab('score'); }} />}
+          {tab === 'quick' && <QuickScore user={user} prefill={quickPrefill} onPrefillDone={() => setQuickPrefill(null)} />}
+          {tab === 'stats' && <Stats user={user} onResume={(g) => { setResume(g); goTab('score'); }} onRematch={onRematch} />}
           {tab === 'profile' && <Profile user={user!} onLogout={() => setUser(null)} />}
         </main>
       )}

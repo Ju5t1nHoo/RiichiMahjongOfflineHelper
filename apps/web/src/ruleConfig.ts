@@ -44,3 +44,13 @@ export const toRuleSnapshot = (r: Record<string, any>): RuleSnapshot => ({
   extendBelowOka: !!r.extendBelowOka, hanMin: r.hanMin, kiriage: !!r.kiriage, hakoshita: !!r.hakoshita,
   unlimitedTopRenchan: !!r.unlimitedTopRenchan, uma: umaArray(r), keepDecimal: !!r.keepDecimal,
 });
+
+/** 从 RuleSnapshot 反推规则记录：uma 数组 → 预设标签或自定义（用于「再来一局」预填） */
+export const fromRuleSnapshot = (s: Partial<RuleSnapshot> | null | undefined): Record<string, any> => {
+  const umaArr: number[] = s?.uma ?? [];
+  const label = Object.keys(UMA_MAP).find((k) => JSON.stringify(UMA_MAP[k]) === JSON.stringify(umaArr));
+  const base: Record<string, any> = { ...(s ?? {}) };
+  if (label) { base.uma = label; base.umaCustom = ''; }
+  else { base.uma = CUSTOM_UMA; base.umaCustom = umaArr.join(','); }
+  return base;
+};

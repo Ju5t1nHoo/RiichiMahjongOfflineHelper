@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { finalScores, type Mode, type RuleSnapshot } from '@riichi/rules';
 import { games, players, type AuthUser } from '../api';
-import { UMA_OPTIONS, RULE_FIELDS, CUSTOM_UMA, umaArray } from '../ruleConfig';
+import { UMA_OPTIONS, RULE_FIELDS, CUSTOM_UMA, umaArray, fromRuleSnapshot } from '../ruleConfig';
 
 const MODE_LABEL: Record<Mode, string> = { 4: '四人', 3: '三人', 2: '二人' };
 const SEAT_POS: Record<Mode, string[]> = {
@@ -11,7 +11,7 @@ const SEAT_POS: Record<Mode, string[]> = {
 };
 const POS_LABEL: Record<string, string> = { top: '上', left: '左', bottom: '下', right: '右' };
 
-export default function QuickScore({ user }: { user: AuthUser | null }) {
+export default function QuickScore({ user, prefill, onPrefillDone }: { user: AuthUser | null; prefill?: any | null; onPrefillDone?: () => void }) {
   const [mode, setMode] = useState<Mode>(4);
   const [allPlayers, setAllPlayers] = useState<any[]>([]);
   const [seatPlayers, setSeatPlayers] = useState<(string | null)[]>(Array(4).fill(null));
@@ -25,10 +25,33 @@ export default function QuickScore({ user }: { user: AuthUser | null }) {
   const [pickerSeat, setPickerSeat] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [showRules, setShowRules] = useState(false);
+  const [swapMode, setSwapMode] = useState(false);
+  const [swapA, setSwapA] = useState<number | null>(null);
 
   useEffect(() => {
     players.list().then(setAllPlayers).catch(() => {});
   }, []);
+
+  // 再来一局预填（录分局）：按原局的雀士 + 基础分/返点/马点预填，素点留空
+  useEffect(() => {
+    if (!prefill) return;
+    const g = prefill;
+    const m = g.mode as Mode;
+    const r = fromRuleSnapshot(g.ruleSnapshot ?? {});
+    setMode(m);
+    const pids: (string | null)[] = Array(m).fill(null);
+    for (const p of g.participants ?? []) {
+      if (p.seat != null && p.seat >= 0 && p.seat < m) pids[p.seat] = p.playerId ?? null;
+    }
+    setSeatPlayers(pids);
+    setScores(Array(m).fill(''));
+    setStartPoints(Number(r.startPoints) || (m === 2 ? 50000 : 25000));
+    setOka(Number(r.oka) || (m === 2 ? 50000 : 30000));
+    setUmaLabel(r.uma ?? '');
+    setCustomUma(r.umaCustom ?? '');
+    setError(''); setSaved(null);
+    onPrefillDone?.();
+  }, [prefill]);
 
   const switchMode = (m: Mode) => {
     const r = RULE_FIELDS[m];
@@ -102,6 +125,18 @@ export default function QuickScore({ user }: { user: AuthUser | null }) {
   const taken = (id: string) => seatPlayers.some((pid, k) => k !== pickerSeat && pid === id);
   const pick = (p: any) => { if (pickerSeat != null) setSeatPlayers(seatPlayers.map((pid, k) => (k === pickerSeat ? p.id : pid))); setPickerSeat(null); };
   const openPicker = (i: number) => { setSearch(''); setPickerSeat(i); };
+
+  const toggleSwap = () => { setSwapMode((v) => !v); setSwapA(null); };
+  const swapSeats = (a: number, b: number) => {
+    setSeatPlayers(seatPlayers.map((p, k) => (k === a ? seatPlayers[b] : k === b ? seatPlayers[a] : p)));
+    setScores(scores.map((s, k) => (k === a ? scores[b] : k === b ? scores[a] : s)));
+  };
+  const onSeatClick = (i: number) => {
+    if (!swapMode) { openPicker(i); return; }
+    if (swapA == null) setSwapA(i);
+    else if (swapA === i) setSwapA(null);
+    else { swapSeats(swapA, i); setSwapA(null); }
+  };
   const fmtScore = (v: number) => (v > 0 ? '+' : '') + v;
 
   return (
@@ -113,7 +148,10 @@ export default function QuickScore({ user }: { user: AuthUser | null }) {
         ))}
       </div>
 
-      <div className="sec-label">各家雀士与终局素点（百点）</div>
+      <div className="sec-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <span>各家雀士与终局素点（百点）</span>
+        <button className={`chip ${swapMode ? 'on' : ''}`} onClick={toggleSwap}>{swapMode ? '完成交换' : '交换座位'}</button>
+      </div>
       <div className="table">
         {SEAT_POS[mode].map((pos, i) => {
           const pid = seatPlayers[i];
@@ -122,8 +160,11 @@ export default function QuickScore({ user }: { user: AuthUser | null }) {
           const scCls = r ? (r.score > 0 ? 'pos' : r.score < 0 ? 'neg' : 'zero') : 'zero';
           return (
             <div key={pos} className="seat" style={{ gridArea: pos }}>
-              <div className="card qk-card">
-                <div className="name-row" style={{ cursor: 'pointer' }} onClick={() => openPicker(i)}>
+              <div
+                className={`card qk-card ${swapMode ? 'swapable' : ''} ${swapA === i ? 'swap-sel' : ''}`}
+                onClick={swapMode ? () => onSeatClick(i) : undefined}
+              >
+                <div className="name-row" style={{ cursor: 'pointer' }} onClick={swapMode ? undefined : () => openPicker(i)}>
                   <span className="avatar">{nm[0] || '?'}</span>
                   <span className="name">{nm || '选人'}</span>
                 </div>
@@ -133,6 +174,7 @@ export default function QuickScore({ user }: { user: AuthUser | null }) {
                   type="text"
                   placeholder="—"
                   value={scores[i]}
+                  onClick={(e) => e.stopPropagation()}
                   onChange={(e) => setScores(scores.map((s, k) => (k === i ? e.target.value : s)))}
                 />
                 <div className="qk-score">

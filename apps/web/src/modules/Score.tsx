@@ -17,7 +17,7 @@ import {
   type RonWinner,
   type SettleItem,
 } from '@riichi/rules';
-import { UMA_OPTIONS, RULE_FIELDS, toRuleSnapshot, umaArray, CUSTOM_UMA } from '../ruleConfig';
+import { UMA_OPTIONS, RULE_FIELDS, toRuleSnapshot, umaArray, CUSTOM_UMA, fromRuleSnapshot } from '../ruleConfig';
 import { games, players, me, type AuthUser } from '../api';
 
 const SEATS: Record<Mode, [string, number][]> = {
@@ -121,7 +121,7 @@ interface SheetState {
   dealerTenpai: boolean;
 }
 
-export default function Score({ user, resume, onResumeDone, onShowNav, onGameStateChange }: { user: AuthUser | null; resume?: any | null; onResumeDone?: () => void; onShowNav: () => void; onGameStateChange: (started: boolean) => void }) {
+export default function Score({ user, resume, onResumeDone, onShowNav, onGameStateChange, prefill, onPrefillDone }: { user: AuthUser | null; resume?: any | null; onResumeDone?: () => void; onShowNav: () => void; onGameStateChange: (started: boolean) => void; prefill?: any | null; onPrefillDone?: () => void }) {
   const [mode, setMode] = useState<Mode>(4);
   const [seats, setSeats] = useState<SeatState[]>(() => NAMES.slice(0, 4).map((name) => ({ name, points: 25000 })));
   const [dealer, setDealer] = useState(0);
@@ -189,6 +189,34 @@ export default function Score({ user, resume, onResumeDone, onShowNav, onGameSta
   }, [resume]);
 
   useEffect(() => { onGameStateChange(started); }, [started]);
+
+  // 再来一局预填：按已终局牌局的雀士与规则设置预填并打开开局弹窗
+  useEffect(() => {
+    if (!prefill) return;
+    (async () => {
+      const g = prefill;
+      const m = g.mode as Mode;
+      const r = fromRuleSnapshot(g.ruleSnapshot ?? {});
+      if (user) { try { setAllPlayers(await players.list()); } catch { /* ignore */ } }
+      setMode(m);
+      setRule(r);
+      setDealer(0); setInitialDealer(0); setHonba(0); setWind(0); setHand(1);
+      setRiichi(new Set()); setPot(0); setGame(null); setSeq(1); setSaveMsg('');
+      setGameOver(false); setHandLog([]); setEndInfo(null); setStarted(false);
+      setHistoryOpen(false); setUndoTarget(null);
+      const names = Array(m).fill('');
+      const selections: (string | null)[] = Array(m).fill(null);
+      const startPoints = Array(m).fill(Number(r.startPoints) || (m === 2 ? 50000 : 25000));
+      for (const p of g.participants ?? []) {
+        const i = p.seat;
+        if (i == null || i < 0 || i >= m) continue;
+        names[i] = p.player?.name ?? p.tempName ?? '';
+        selections[i] = p.playerId ?? null;
+      }
+      setSetup({ names, selections, startPoints });
+      onPrefillDone?.();
+    })();
+  }, [prefill]);
 
   const n = mode;
   const seatsActive = seats.slice(0, n);
@@ -856,6 +884,8 @@ function Setup({ setup, setSetup, allPlayers, user, mode, setMode, onConfirm, ru
   const [pickerSeat, setPickerSeat] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [tempName, setTempName] = useState('');
+  const [swapMode, setSwapMode] = useState(false);
+  const [swapA, setSwapA] = useState<number | null>(null);
 
   const set = (i: number, name: string, selection: string | null) =>
     setSetup({
@@ -876,6 +906,20 @@ function Setup({ setup, setSetup, allPlayers, user, mode, setMode, onConfirm, ru
   const openPicker = (i: number) => { setSearch(''); setTempName(''); setPickerSeat(i); };
   const pick = (p: any) => { if (pickerSeat != null) set(pickerSeat, p.name, p.id); setPickerSeat(null); };
   const pickTemp = () => { if (pickerSeat != null) set(pickerSeat, tempName.trim() || `玩家${pickerSeat + 1}`, null); setPickerSeat(null); };
+
+  const toggleSwap = () => { setSwapMode((v) => !v); setSwapA(null); };
+  const swapSeats = (a: number, b: number) =>
+    setSetup({
+      names: setup.names.map((n, k) => (k === a ? setup.names[b] : k === b ? setup.names[a] : n)),
+      selections: setup.selections.map((s, k) => (k === a ? setup.selections[b] : k === b ? setup.selections[a] : s)),
+      startPoints: setup.startPoints.map((p, k) => (k === a ? setup.startPoints[b] : k === b ? setup.startPoints[a] : p)),
+    });
+  const onSeatClick = (i: number) => {
+    if (!swapMode) { openPicker(i); return; }
+    if (swapA == null) setSwapA(i);
+    else if (swapA === i) setSwapA(null);
+    else { swapSeats(swapA, i); setSwapA(null); }
+  };
 
   const playerRow = (p: any) => {
     const taken = isTaken(p.id);
@@ -922,14 +966,14 @@ function Setup({ setup, setSetup, allPlayers, user, mode, setMode, onConfirm, ru
             <div className="sec-label">模式</div>
             <div className="chips">
               {[4, 3, 2].map((m) => (
-                <button key={m} className={`chip ${mode === m ? 'on' : ''}`} onClick={() => { setMode(m as Mode); setSetup({ names: Array(m).fill(''), selections: Array(m).fill(null), startPoints: Array(m).fill(m === 2 ? 50000 : 25000) }); }}>{m}人</button>
+                <button key={m} className={`chip ${mode === m ? 'on' : ''}`} onClick={() => { setMode(m as Mode); setSwapMode(false); setSwapA(null); setSetup({ names: Array(m).fill(''), selections: Array(m).fill(null), startPoints: Array(m).fill(m === 2 ? 50000 : 25000) }); }}>{m}人</button>
               ))}
             </div>
             <div className="sec-label">各家雀士（点击位置选人）</div>
             <div className="table">
               {SEATS[mode].map(([pos, angle], i) => (
                 <div key={pos} className="seat" style={{ gridArea: pos }}>
-                  <div className="card" style={{ transform: `rotate(${angle}deg)`, cursor: 'pointer' }} onClick={() => openPicker(i)}>
+                  <div className={`card ${swapMode ? 'swapable' : ''} ${swapA === i ? 'swap-sel' : ''}`} style={{ transform: `rotate(${angle}deg)`, cursor: 'pointer' }} onClick={() => onSeatClick(i)}>
                     <div className="name-row">
                       <span className="avatar">{setup.names[i]?.[0] || '?'}</span>
                       <span className="name">{setup.names[i] || '选人'}</span>
@@ -939,7 +983,8 @@ function Setup({ setup, setSetup, allPlayers, user, mode, setMode, onConfirm, ru
                 </div>
               ))}
               <div className="center" style={{ gridArea: 'center' }}>
-                <div className="sub">点击位置选人</div>
+                <div className="sub">{swapMode ? '点两个座位互换' : '点击位置选人'}</div>
+                <button className={`swap-toggle ${swapMode ? 'on' : ''}`} onClick={toggleSwap}>{swapMode ? '完成交换' : '交换座位'}</button>
               </div>
             </div>
             <div className="rule-hint">临时雀士（手填名称）仅本局有效，不计入数据统计。</div>
