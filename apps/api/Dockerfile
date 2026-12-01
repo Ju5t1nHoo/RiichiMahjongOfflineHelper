@@ -15,4 +15,4 @@ RUN pnpm install --filter @riichi/api --filter @riichi/rules --frozen-lockfile=f
 RUN pnpm --dir apps/api exec prisma generate
 
 EXPOSE 3000
-CMD ["sh", "-c", "pnpm --dir apps/api exec prisma db push && pnpm --dir apps/api exec tsx src/index.ts"]
+CMD ["sh", "-c", "pnpm --dir apps/api exec prisma migrate deploy && pnpm --dir apps/api exec tsx src/index.ts"]

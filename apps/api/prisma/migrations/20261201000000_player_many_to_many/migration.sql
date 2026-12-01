@@ -15,8 +15,8 @@ SELECT md5("id" || ':' || "bound_user_id"), "id", "bound_user_id"
 FROM "Player"
 WHERE "bound_user_id" IS NOT NULL;
 
--- 3) 删除旧的一对一列
-ALTER TABLE "Player" DROP COLUMN "bound_user_id";
+-- 3) 删除旧的一对一列（CASCADE 顺带删掉依赖它的外键约束）
+ALTER TABLE "Player" DROP COLUMN "bound_user_id" CASCADE;
 
 -- 4) 唯一约束 + 索引
 CREATE UNIQUE INDEX "PlayerBinding_player_id_user_id_key" ON "PlayerBinding"("player_id", "user_id");
