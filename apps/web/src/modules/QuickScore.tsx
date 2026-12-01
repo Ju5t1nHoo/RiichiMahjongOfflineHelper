@@ -46,7 +46,7 @@ export default function QuickScore({ user, prefill, onPrefillDone }: { user: Aut
     setSeatPlayers(pids);
     setScores(Array(m).fill(''));
     setStartPoints(Number(r.startPoints) || (m === 2 ? 50000 : 25000));
-    setOka(Number(r.oka) || (m === 2 ? 50000 : 30000));
+    setOka(Number(r.oka) || (m === 2 ? 50000 : 25000));
     setUmaLabel(r.uma ?? '');
     setCustomUma(r.umaCustom ?? '');
     setError(''); setSaved(null);
